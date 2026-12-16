@@ -61,9 +61,10 @@ class ProcessRuntime:
                 return
             except (AttributeError, ValueError, OSError):
                 pass
-        if self.taskkill(process.pid, force=False):
-            return
-        process.terminate()
+        if not self.taskkill(process.pid, force=False):
+            # Console processes may require /F. Keep the parent around until
+            # taskkill has had a chance to find and stop its descendants.
+            self.kill(process)
 
     def kill(self, process: subprocess.Popen[bytes]) -> None:
         if os.name != "nt":

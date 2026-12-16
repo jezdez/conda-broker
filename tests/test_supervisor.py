@@ -192,6 +192,27 @@ finally:
     assert result.stdout.splitlines() == ["True", "['False']"]
 
 
+def test_windows_stop_retries_the_whole_tree_when_taskkill_fails(monkeypatch):
+    from types import SimpleNamespace
+
+    attempts = []
+    runtime = ProcessRuntime()
+
+    def taskkill(pid, *, force):
+        attempts.append((pid, force))
+        return force
+
+    process = SimpleNamespace(
+        pid=42,
+        poll=lambda: 0 if (42, True) in attempts else None,
+        terminate=lambda: pytest.fail("terminated the parent alone"),
+    )
+    monkeypatch.setattr(runtime, "taskkill", taskkill)
+    monkeypatch.setattr(process_runtime, "os", SimpleNamespace(name="nt"))
+    runtime.stop(process, _sleeping_service("worker"))
+    assert attempts == [(42, False), (42, True)]
+
+
 def test_supervisor_start_stop_real_process(service_paths: ServicePaths) -> None:
     service = _sleeping_service("sleeper")
     supervisor = ServiceSupervisor(
