@@ -140,6 +140,22 @@ def test_full_cli_broker_lifecycle(
     assert not service_paths.pid_file.exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX graceful stop")
+@pytest.mark.parametrize("operation", ["stop", "restart"])
+def test_slow_service_shutdown(
+    integration_provider, service_paths, monkeypatch, operation
+):
+    monkeypatch.setenv("INTEGRATION_SLOW_STOP", "1")
+    broker = Broker.current(service_paths)
+    service = broker.service("integration-heartbeat")
+    with broker.started(timeout_s=10):
+        first = service.start().services[0]
+        _wait_until(lambda: _service_has_logged(service_paths))
+        status = getattr(service, operation)().services[0]
+        assert status.pid != first.pid
+        assert status.running == (operation == "restart")
+
+
 def test_concurrent_broker_start_has_one_owner(
     integration_provider: Path,
     service_paths: ServicePaths,

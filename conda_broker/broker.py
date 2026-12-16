@@ -218,6 +218,14 @@ class BrokerServer:
                         token=self.token,
                         pid=os.getpid(),
                         instance_id=self.instance_id,
+                        max_grace_period_s=max(
+                            (
+                                s.process.grace_period_s
+                                for s in self.registry.all()
+                                if s.process
+                            ),
+                            default=5.0,
+                        ),
                     ).write(self.paths)
                     self.state.emit(
                         "broker.started",

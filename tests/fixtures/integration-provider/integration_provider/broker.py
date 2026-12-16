@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 from conda_broker.hookspec import hookimpl
@@ -17,7 +18,7 @@ def conda_broker_services():
         process=ProcessSpec(
             argv=(sys.executable, "-m", "integration_provider.service"),
             env={"PYTHONUNBUFFERED": "1"},
-            grace_period_s=1,
+            grace_period_s=4 if os.getenv("INTEGRATION_SLOW_STOP") else 1,
         ),
         health_check=HealthCheck(interval_s=0.05, start_period_s=0),
     )
