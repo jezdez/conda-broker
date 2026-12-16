@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 
 from ..exceptions import CondaBrokerError
 
@@ -20,22 +19,6 @@ class BrokerCLI:
     """Configure and dispatch the broker command line."""
 
     console: Console | None = None
-
-    commands: ClassVar[dict[str, tuple[str, str]]] = {
-        "start": ("conda_broker.cli.services.start", "execute_start"),
-        "stop": ("conda_broker.cli.services.stop", "execute_stop"),
-        "restart": ("conda_broker.cli.services.restart", "execute_restart"),
-        "status": ("conda_broker.cli.services.status", "execute_status"),
-        "list": ("conda_broker.cli.services.list", "execute_list"),
-        "endpoint": ("conda_broker.cli.services.endpoint", "execute_endpoint"),
-        "wait": ("conda_broker.cli.services.wait", "execute_wait"),
-        "logs": ("conda_broker.cli.services.logs", "execute_logs"),
-        "enable": ("conda_broker.cli.services.enable", "execute_enable"),
-        "disable": ("conda_broker.cli.services.disable", "execute_disable"),
-        "events": ("conda_broker.cli.services.events", "execute_events"),
-        "doctor": ("conda_broker.cli.services.doctor", "execute_doctor"),
-        "dev": ("conda_broker.cli.services.dev", "execute_dev"),
-    }
 
     def positive_int(self, value: str) -> int:
         parsed = int(value)
@@ -268,15 +251,40 @@ class BrokerCLI:
         parser: argparse.ArgumentParser | None = None,
     ) -> int:
         if not getattr(args, "subcmd", None):
-            if parser is not None:
-                parser.print_help()
+            (parser or self.parser()).print_help()
             return 0
         args.json = getattr(args, "json", False)
         try:
-            module_name, function_name = self.commands[args.subcmd]
-            module = importlib.import_module(module_name)
-            function = getattr(module, function_name)
-            return int(function(args, console=self.console) or 0)
+            match args.subcmd:
+                case "start":
+                    from .services.start import execute_start as execute
+                case "stop":
+                    from .services.stop import execute_stop as execute
+                case "restart":
+                    from .services.restart import execute_restart as execute
+                case "status":
+                    from .services.status import execute_status as execute
+                case "list":
+                    from .services.list import execute_list as execute
+                case "endpoint":
+                    from .services.endpoint import execute_endpoint as execute
+                case "wait":
+                    from .services.wait import execute_wait as execute
+                case "logs":
+                    from .services.logs import execute_logs as execute
+                case "enable":
+                    from .services.enable import execute_enable as execute
+                case "disable":
+                    from .services.disable import execute_disable as execute
+                case "events":
+                    from .services.events import execute_events as execute
+                case "doctor":
+                    from .services.doctor import execute_doctor as execute
+                case "dev":
+                    from .services.dev import execute_dev as execute
+                case _:
+                    raise CondaBrokerError(f"Unknown broker command: {args.subcmd}")
+            return int(execute(args, console=self.console) or 0)
         except (CondaBrokerError, OSError) as exc:
             from rich.console import Console
 
