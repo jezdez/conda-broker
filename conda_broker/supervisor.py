@@ -206,11 +206,9 @@ class ManagedProcess:
                 runtime.kill(process)
             with suppress(Exception):
                 process.wait(timeout=2)
-            if process.stdout is not None:
+            if log_thread is None and process.stdout is not None:
                 with suppress(OSError, ValueError):
                     process.stdout.close()
-            if log_thread is not None:
-                log_thread.join(timeout=2)
             with suppress(Exception):
                 state_store.set_managed_process(
                     service.name,
@@ -333,6 +331,7 @@ class ManagedProcess:
             raise RuntimeError(
                 f"Could not terminate process tree for {self.service.name!r}"
             )
+        self.log_thread.join(timeout=2)
         return self.process.returncode
 
     def kill(self) -> None:
@@ -340,11 +339,10 @@ class ManagedProcess:
         self.runtime.kill(self.process)
 
     def close(self, *, exit_code: int | None) -> None:
-        self.log_thread.join(timeout=2)
-        if self.log_thread.is_alive() and self.process.stdout is not None:
-            with suppress(OSError, ValueError):
-                self.process.stdout.close()
-            self.log_thread.join(timeout=1)
+        # A worker may still hold the pipe after its parent exits. The capture
+        # thread owns the reader and closes it at EOF, outside the supervisor lock.
+        if not self.stop_reason and self.runtime.is_active(self.process):
+            self.runtime.kill(self.process)
         self.process.returncode = exit_code
         self.state_store.set_managed_process(
             self.service.name,

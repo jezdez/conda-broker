@@ -220,6 +220,50 @@ def test_supervisor_start_stop_real_process(service_paths: ServicePaths) -> None
     assert supervisor.is_running("sleeper") is False
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+@pytest.mark.parametrize("inherit_pipe", [True, False])
+def test_parent_exit_reaps_worker_without_blocking_status(
+    service_paths, tmp_path, inherit_pipe
+):
+    pid_file = tmp_path / "pid"
+    code = (
+        "import pathlib, subprocess, sys; "
+        "worker = subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(5)'], "
+        f"stdout={'None' if inherit_pipe else 'subprocess.DEVNULL'}, "
+        "stderr=subprocess.DEVNULL); "
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(worker.pid)); "
+        "sys.exit(7)"
+    )
+    service = CondaService(
+        "parent",
+        "Parent",
+        "tests",
+        process=ProcessSpec((sys.executable, "-c", code)),
+        restart_policy="never",
+    )
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    supervisor.start_services(["parent"])
+    managed = require_process(supervisor, "parent")
+    try:
+        assert managed.process.wait(timeout=3) == 7
+        pid = int(pid_file.read_text())
+        observer = threading.Thread(target=supervisor.monitor_once)
+        observer.start()
+        observer.join(timeout=1)
+        assert not observer.is_alive()
+        deadline = time.monotonic() + 2
+        while _process_is_alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert not _process_is_alive(pid)
+        assert supervisor.status_many()[0].state == "stopped"
+    finally:
+        managed.kill()
+        supervisor.shutdown()
+
+
 def test_supervisor_stops_process_tree(
     service_paths: ServicePaths,
     tmp_path: Path,
