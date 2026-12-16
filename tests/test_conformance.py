@@ -138,6 +138,24 @@ def test_run_service_checks_declared_endpoints() -> None:
     )
 
 
+def test_report_fails_when_process_exits_during_observation():
+    service = CondaService(
+        "short",
+        "Short lived",
+        "tests",
+        process=ProcessSpec(
+            (sys.executable, "-c", "import time; time.sleep(.15); raise SystemExit(7)")
+        ),
+        restart_policy="never",
+    )
+    report = ConformanceSuite(ServiceRegistry([service])).report("short", timeout_s=1)
+    assert not report["ok"]
+    run = report["results"][1]
+    assert not run["ok"]
+    assert not run["status"]["running"]
+    assert any(event["type"] == "service.exited" for event in run["events"])
+
+
 def test_run_service_reports_start_failure() -> None:
     service = CondaService(
         name="missing-command",
