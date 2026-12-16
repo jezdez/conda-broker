@@ -30,20 +30,15 @@ conda pypi install conda-broker
 conda broker --help
 ```
 
-## Quick Use
+## Find installed services
 
 ```bash
 cb list
-cb enable package-cache
-cb start package-cache
-cb status
-cb logs package-cache --follow
-cb events
 ```
 
-Providers expose services with the `conda_broker_services()` hook in the
-`conda_broker` entry point group. Users decide which services are enabled;
-discovery alone does not start a process.
+An empty list is normal on a fresh install. The [quickstart](quickstart.md)
+walks you through installing a small provider and running `heartbeat`.
+You can list services without starting the broker.
 
 ---
 

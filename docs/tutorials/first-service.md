@@ -1,53 +1,43 @@
-# Register Your First Service
+# Register your first service
 
-This tutorial creates a tiny provider module that exposes a long-running
-Python process.
+Start with the [heartbeat provider in the quickstart](../quickstart.md).
+Install it and run `cb list` before the cleanup step. You can now trace
+how a Python module becomes a running service.
 
-## Create the Provider Module
+## How discovery works
 
-```python
-import sys
+The `conda_broker` entry in `pyproject.toml` points to
+`heartbeat_provider`. When you run `cb list`, the broker loads that
+module and calls its `conda_broker_services()` hook. The name in
+`CondaService` is the name you pass to `cb`.
 
-from conda_broker.hookspec import hookimpl
-from conda_broker.models import CondaService, ProcessSpec
-
-
-@hookimpl
-def conda_broker_services():
-    yield CondaService(
-        name="hello",
-        summary="Example service that prints a heartbeat",
-        source="example-provider",
-        process=ProcessSpec(
-            argv=(
-                sys.executable,
-                "-c",
-                "import time; print('ready', flush=True); time.sleep(3600)",
-            ),
-        ),
-    )
-```
-
-The hook belongs to `conda-broker`, not conda. It is loaded by the
-broker's own `ServiceRegistry`, which is also the pluggy manager.
-
-## Register the Entry Point
-
-```toml
-[project.entry-points.conda_broker]
-"example-provider" = "example_provider.broker"
-```
-
-After installation, the service appears in `cb list`.
-
-## Start It
+The hook returns a process description. You can inspect it without
+starting the process.
 
 ```bash
-cb enable hello --start
-cb status hello
-cb logs hello
+cb list --json
+cb status heartbeat
 ```
 
-The process runs in its own session or process group where the operating
-system supports it. `cb stop hello` sends the configured graceful stop
-signal, waits for the grace period, and kills the process if needed.
+## Start the process
+
+```bash
+cb wait heartbeat --start --timeout 10
+cb logs heartbeat --lines 3
+```
+
+`sys.executable` runs the service with the broker's Python interpreter.
+The `-u` option lets you see each heartbeat as soon as the process prints
+it. With the default process check, ready means the process is running.
+
+## Stop and start one service
+
+```bash
+cb stop heartbeat
+cb status heartbeat
+cb start heartbeat
+```
+
+Stopping one service leaves the broker running. It also leaves the
+startup preference alone. Use the {ref}`quickstart cleanup steps <quickstart-cleanup>`
+to disable the service, stop the example broker and uninstall the provider.
