@@ -144,6 +144,10 @@ class ManagedProcess:
     ) -> ManagedProcess:
         bindings = EndpointBindings.allocate(service)
         bindings.release()
+        bindings.environment.update(
+            CONDA_BROKER_RUNTIME_DIR=str(state_store.paths.runtime_dir),
+            CONDA_BROKER_LOG_DIR=str(state_store.paths.log_dir),
+        )
         process = runtime.start(service, extra_env=bindings.environment)
         log_thread: threading.Thread | None = None
         managed: ManagedProcess | None = None
