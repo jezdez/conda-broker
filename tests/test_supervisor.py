@@ -12,7 +12,7 @@ import psutil
 import pytest
 
 import conda_broker.supervisor as supervisor_module
-from conda_broker.exceptions import RuntimeUnavailableError
+from conda_broker.exceptions import RuntimeUnavailableError, UnknownServiceError
 from conda_broker.models import CondaService, EndpointSpec, HealthCheck, ProcessSpec
 from conda_broker.registry import ServiceRegistry
 from conda_broker.runtimes import process as process_runtime
@@ -217,6 +217,37 @@ def test_supervisor_stops_process_tree(
         assert _process_is_alive(child_pid) is False
     finally:
         supervisor.stop_services([service.name])
+
+
+@pytest.mark.parametrize("operation", ["stop_services", "restart_services"])
+def test_invalid_batch_keeps_service_ready(service_paths, operation):
+    registry = ServiceRegistry([_sleeping_service("live")])
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        supervisor.start_services(["live"])
+        supervisor.monitor_once()
+        with pytest.raises(UnknownServiceError):
+            getattr(supervisor, operation)(["live", "typo"])
+        assert supervisor.is_ready("live")
+    finally:
+        supervisor.shutdown()
+
+
+def test_restart_checks_runtime_before_stopping(service_paths):
+    registry = ServiceRegistry(
+        [
+            _sleeping_service("live"),
+            CondaService("unsupported", "Other", "tests", runtime="other"),
+        ]
+    )
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        supervisor.start_services(["live"])
+        with pytest.raises(RuntimeUnavailableError):
+            supervisor.restart_services(["live", "unsupported"])
+        assert supervisor.is_running("live")
+    finally:
+        supervisor.shutdown()
 
 
 def test_stop_services_continues_after_one_stop_fails(
