@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import TYPE_CHECKING
@@ -35,6 +36,7 @@ class BrokerState:
 
     running: bool
     started: bool | None = None
+    instance_id: str | None = field(default=None, repr=False, compare=False)
     raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
@@ -236,7 +238,7 @@ class Broker:
                     )
                 if self.running():
                     try:
-                        owner_pid = ServerInfo.read(self.paths.server_file).pid
+                        owner = ServerInfo.read(self.paths.server_file)
                     except (
                         BrokerNotRunningError,
                         KeyError,
@@ -247,7 +249,8 @@ class Broker:
                         continue
                     return BrokerState(
                         running=True,
-                        started=owner_pid == process.pid,
+                        started=owner.pid == process.pid,
+                        instance_id=owner.instance_id,
                     )
                 time.sleep(0.1)
             raise BrokerNotRunningError("Timed out waiting for conda-broker broker")
@@ -280,10 +283,14 @@ class Broker:
             stop_timeout_s=stop_timeout_s,
         )
 
-    def stop(self, *, timeout_s: float = 5.0) -> dict[str, Any]:
+    def stop(
+        self, *, timeout_s: float = 5.0, instance_id: str | None = None
+    ) -> dict[str, Any]:
         """Stop the broker process and wait for lifecycle ownership to release."""
         self.validate_timeout(timeout_s)
-        result = self.ipc.call("shutdown")
+        result = self.ipc.call("shutdown", {"instance_id": instance_id})
+        if not result.get("stopping"):
+            return result
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             if not self.running() and self.paths.lock_available(self.paths.lock_file):
@@ -366,11 +373,13 @@ class Broker:
     def stop_services(
         self,
         services: str | list[str] | tuple[str, ...],
+        *,
+        started_at: str | None = None,
     ) -> StatusSnapshot:
         """Stop selected services without stopping the broker."""
         result = self.ipc.call(
             "stop_services",
-            {"services": self.service_names(services)},
+            {"services": self.service_names(services), "started_at": started_at},
         )
         return StatusSnapshot.from_dict(result)
 
@@ -606,9 +615,9 @@ class Service:
             stop_timeout_s=stop_timeout_s,
         )
 
-    def stop(self) -> StatusSnapshot:
-        """Stop this service."""
-        return self.broker.stop_services(self.name)
+    def stop(self, *, started_at: str | None = None) -> StatusSnapshot:
+        """Stop this service, optionally only for a particular launch."""
+        return self.broker.stop_services(self.name, started_at=started_at)
 
     def restart(self, *, timeout_s: float = 5.0) -> StatusSnapshot:
         """Restart this service, starting the broker first if needed."""
@@ -658,26 +667,20 @@ class BrokerContext:
     broker: Broker
     timeout_s: float = 5.0
     stop_timeout_s: float = 5.0
-    _started_broker: bool = False
+    _instance_id: str | None = field(default=None, init=False)
 
     def __enter__(self) -> Broker:
         self.broker.validate_timeout(self.timeout_s)
         self.broker.validate_timeout(self.stop_timeout_s)
-        broker_was_running = self.broker.running()
-        try:
-            state = self.broker.start(timeout_s=self.timeout_s)
-            self._started_broker = state.started is True
-        except Exception:
-            if not broker_was_running and self.broker.running():
-                self._started_broker = True
-            if self._started_broker and self.broker.running():
-                self.broker.stop(timeout_s=self.stop_timeout_s)
-            raise
+        state = self.broker.start(timeout_s=self.timeout_s)
+        self._instance_id = state.instance_id if state.started else None
         return self.broker
 
     def __exit__(self, *exc_info: object) -> None:
-        if self._started_broker and self.broker.running():
-            self.broker.stop(timeout_s=self.stop_timeout_s)
+        if self._instance_id and self.broker.running():
+            self.broker.stop(
+                timeout_s=self.stop_timeout_s, instance_id=self._instance_id
+            )
 
 
 @dataclass
@@ -689,38 +692,29 @@ class ServiceContext:
     wait: bool = False
     wait_timeout_s: float = 30.0
     stop_timeout_s: float = 5.0
-    _started_broker: bool = False
-    _started_service: bool = False
+    _instance_id: str | None = field(default=None, init=False)
+    _started_at: str | None = field(default=None, init=False)
 
     def __enter__(self) -> Service:
         self.service.broker.validate_timeout(self.timeout_s)
         self.service.broker.validate_timeout(self.stop_timeout_s)
         if self.wait:
             self.service.broker.validate_timeout(self.wait_timeout_s)
-        broker_was_running = self.service.broker.running()
-        broker_start_completed = False
+        broker_state = self.service.broker.start(timeout_s=self.timeout_s)
+        self._instance_id = broker_state.instance_id if broker_state.started else None
+        self._started_at = None
         try:
-            broker_state = self.service.broker.start(timeout_s=self.timeout_s)
-            self._started_broker = broker_state.started is True
-            broker_start_completed = True
             snapshot = self.service.start(timeout_s=self.timeout_s)
-            started = snapshot.raw.get("started")
-            self._started_service = bool(
-                isinstance(started, list) and self.service.name in started
-            )
+            started = snapshot.raw.get("started", [])
+            if self.service.name in started and snapshot.services:
+                self._started_at = snapshot.services[0].started_at
             if self.wait:
                 waited = self.service.wait(timeout_s=self.wait_timeout_s)
                 if not waited.services or not waited.services[0].ready:
                     raise ServiceNotReadyError(
                         f"Service {self.service.name!r} did not become ready"
                     )
-        except Exception:
-            if (
-                not broker_start_completed
-                and not broker_was_running
-                and self.service.broker.running()
-            ):
-                self._started_broker = True
+        except BaseException:
             self.close()
             raise
         return self.service
@@ -731,8 +725,11 @@ class ServiceContext:
     def close(self) -> None:
         """Release lifecycle ownership acquired on entry."""
         try:
-            if self._started_service:
-                self.service.stop()
+            if self._started_at:
+                with suppress(BrokerNotRunningError):
+                    self.service.stop(started_at=self._started_at)
         finally:
-            if self._started_broker and self.service.broker.running():
-                self.service.broker.stop(timeout_s=self.stop_timeout_s)
+            if self._instance_id and self.service.broker.running():
+                self.service.broker.stop(
+                    timeout_s=self.stop_timeout_s, instance_id=self._instance_id
+                )

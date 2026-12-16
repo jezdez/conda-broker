@@ -192,6 +192,40 @@ def test_concurrent_broker_start_has_one_owner(
             broker.stop(timeout_s=10)
 
 
+def test_context_leaves_successor_broker_running(service_paths):
+    broker = Broker.current(service_paths)
+    try:
+        with broker.started(timeout_s=10):
+            replacement = Broker.current(service_paths)
+            replacement.restart(timeout_s=10)
+        assert replacement.running()
+    finally:
+        if broker.running():
+            broker.stop(timeout_s=10)
+
+
+def test_service_context_leaves_replacement_running(
+    integration_provider, service_paths
+):
+    broker = Broker.current(service_paths)
+    with broker.started(timeout_s=10):
+        service = broker.service("integration-heartbeat")
+        with service.started():
+            replacement = service.restart().services[0]
+        assert service.running()
+        assert broker.status(service.name).services[0].pid == replacement.pid
+
+
+def test_disappearing_broker_does_not_mask_context_error(
+    integration_provider, service_paths
+):
+    broker = Broker.current(service_paths)
+    with pytest.raises(ValueError, match="caller"):
+        with broker.service("integration-heartbeat").started():
+            broker.stop(timeout_s=10)
+            raise ValueError("caller")
+
+
 def test_broker_rejects_oversized_ipc_request(
     integration_provider: Path,
     service_paths: ServicePaths,
