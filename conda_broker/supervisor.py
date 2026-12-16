@@ -732,7 +732,15 @@ class ServiceSupervisor:
                 if self._managed.get(name) is not managed or managed.stop_reason:
                     continue
                 check = managed.service.health_check
-                if now - managed.last_health_check < check.interval_s:
+                interval = check.interval_s
+                if (
+                    managed.health == "unknown"
+                    and managed.last_health_check
+                    and managed.last_health_check - managed.started_monotonic
+                    < check.start_period_s
+                ):
+                    interval = min(interval, 1.0)
+                if now - managed.last_health_check < interval:
                     continue
                 managed.last_health_check = now
             healthy = managed.check_health()
