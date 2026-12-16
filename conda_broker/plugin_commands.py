@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import Broker
+from .cli.main import BrokerCLI
 from .cli.services.common import BrokerConsole
 from .exceptions import CondaBrokerError
-from .logs import LogManager
 from .models import ServiceName
 from .paths import ServicePaths
 
@@ -75,12 +75,12 @@ class BrokerServiceCommands:
 
     def configure_parser(self, parser: argparse.ArgumentParser) -> None:
         """Configure a parser with a ``services`` broker command group."""
-        subcommands = parser.add_subparsers(dest="broker_command")
+        subcommands = parser.add_subparsers(dest="broker_command", required=True)
         self.add_group_to_subparsers(subcommands)
 
     def configure_commands_parser(self, parser: argparse.ArgumentParser) -> None:
         """Configure a parser whose subcommands are direct broker commands."""
-        subcommands = parser.add_subparsers(dest="service_command")
+        subcommands = parser.add_subparsers(dest="service_command", required=True)
         self.add_commands_to_subparsers(subcommands)
 
     def conda_subcommand(
@@ -281,12 +281,12 @@ class _BrokerServiceCommand:
     scope: BrokerServiceCommands
     args: argparse.Namespace
     output: BrokerConsole
-    paths: ServicePaths = field(init=False)
-    broker: Broker = field(init=False)
 
-    def __post_init__(self) -> None:
-        self.paths = ServicePaths.resolve(self.args.runtime_dir, self.args.log_dir)
-        self.broker = Broker.current(self.paths)
+    @property
+    def broker(self) -> Broker:
+        return Broker.current(
+            ServicePaths.resolve(self.args.runtime_dir, self.args.log_dir)
+        )
 
     @property
     def services(self) -> tuple[str, ...]:
@@ -298,22 +298,21 @@ class _BrokerServiceCommand:
 
     def execute(self) -> int:
         action = getattr(self.args, _ACTION_ATTR, None)
-        handlers = {
-            "status": self.status,
-            "start": self.start,
-            "stop": self.stop,
-            "restart": self.restart,
-            "enable": self.enable,
-            "disable": self.disable,
-            "wait": self.wait,
-            "logs": self.logs,
-        }
-        handler = handlers.get(action)
-        if handler is None:
+        if action not in self.scope.commands:
             raise SystemExit("Choose a broker service command.")
 
         try:
-            return int(handler() or 0)
+            if action == "status":
+                return self.status()
+            if action == "stop":
+                return self.stop()
+            args = argparse.Namespace(**vars(self.args))
+            args.subcmd = action
+            if action in {"logs", "wait"}:
+                args.service = self.selected_service()
+            else:
+                args.services = self.selected_services()
+            return BrokerCLI(self.output.console).execute(args)
         except (CondaBrokerError, OSError) as exc:
             if getattr(self.args, "json", False):
                 self.output.json_line({"ok": False, "error": str(exc)})
@@ -327,14 +326,6 @@ class _BrokerServiceCommand:
         self.output.emit(self.args, payload)
         return 0
 
-    def start(self) -> int:
-        payload = self.broker.start_services(
-            self.selected_services(),
-            timeout_s=self.args.timeout,
-        ).to_dict()
-        self.output.emit(self.args, payload)
-        return 0
-
     def stop(self) -> int:
         services = self.selected_services()
         if self.broker.running():
@@ -342,66 +333,6 @@ class _BrokerServiceCommand:
         else:
             payload = self.status_payload(services)
         self.output.emit(self.args, payload)
-        return 0
-
-    def restart(self) -> int:
-        payload = self.broker.restart_services(
-            self.selected_services(), timeout_s=self.args.timeout
-        ).to_dict()
-        self.output.emit(self.args, payload)
-        return 0
-
-    def enable(self) -> int:
-        services = self.selected_services()
-        payload = self.broker.set_enabled(services, True)
-        if self.args.start:
-            payload = {**payload, **self.broker.start_services(services).to_dict()}
-        self.output.emit(self.args, payload)
-        return 0
-
-    def disable(self) -> int:
-        services = self.selected_services()
-        payload = self.broker.set_enabled(services, False)
-        if self.args.stop and self.broker.running():
-            payload = {**payload, **self.broker.stop_services(services).to_dict()}
-        self.output.emit(self.args, payload)
-        return 0
-
-    def wait(self) -> int:
-        service = self.selected_service()
-        payload = (
-            self.broker.service(service)
-            .wait(timeout_s=self.args.timeout, start=self.args.start)
-            .to_dict()
-        )
-        self.output.emit(self.args, payload)
-        services = payload.get("services")
-        if not isinstance(services, list) or not services:
-            return 1
-        observed = services[0]
-        return 0 if isinstance(observed, dict) and observed.get("ready") else 1
-
-    def logs(self) -> int:
-        service = self.selected_service()
-        logs = LogManager(self.paths)
-        if self.args.follow:
-            for line in logs.follow(service):
-                if self.args.json:
-                    self.output.json_line({"service": service, "line": line})
-                else:
-                    self.output.line(line)
-            return 0
-
-        lines = logs.read_lines(
-            service,
-            lines=self.args.lines,
-            include_previous=self.args.previous,
-        )
-        if self.args.json:
-            self.output.json({"service": service, "lines": lines})
-        else:
-            for line in lines:
-                self.output.line(line)
         return 0
 
     def status_payload(

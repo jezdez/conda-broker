@@ -233,3 +233,50 @@ def test_plugin_service_logs_defaults_for_single_service(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload == {"service": "plugin.api", "lines": ["ready"]}
+
+
+@pytest.mark.parametrize("argv", [[], ["services"]])
+def test_incomplete_service_group_prints_usage(argv, capsys):
+    parser = argparse.ArgumentParser(prog="my-plugin")
+    BrokerServiceCommands(("example",)).configure_parser(parser)
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_args(argv)
+    assert exc.value.code == 2
+    assert "usage:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("plugin", [False, True])
+def test_disable_stop_while_offline(monkeypatch, service_paths, plugin, capsys):
+    import sys
+
+    from conda_broker.cli.main import execute_broker, generate_broker_parser
+    from conda_broker.models import CondaService, ProcessSpec
+    from conda_broker.registry import ServiceRegistry
+    from conda_broker.state import StateStore
+
+    service = CondaService(
+        "example", "Example", "tests", process=ProcessSpec((sys.executable,))
+    )
+    monkeypatch.setattr(ServiceRegistry, "discover", lambda: ServiceRegistry([service]))
+    state = StateStore(service_paths)
+    state.set_enabled(["example"], True)
+    argv = [
+        "disable",
+        "example",
+        "--stop",
+        "--json",
+        "--runtime-dir",
+        str(service_paths.runtime_dir),
+        "--log-dir",
+        str(service_paths.log_dir),
+    ]
+    if plugin:
+        parser = argparse.ArgumentParser()
+        BrokerServiceCommands(("example",)).configure_parser(parser)
+        args = parser.parse_args(["services", *argv])
+        result = args.handler(args)
+    else:
+        result = execute_broker(generate_broker_parser().parse_args(argv))
+    assert result == 0
+    assert json.loads(capsys.readouterr().out)["enabled"] == []
+    assert not state.enabled_services()
