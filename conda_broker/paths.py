@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import platformdirs
+
 from .files import FileLock
 
 if TYPE_CHECKING:
@@ -25,41 +27,12 @@ class ServicePaths:
     @classmethod
     def default_runtime_dir(cls) -> Path:
         """Return the default runtime directory in the conda namespace."""
-        try:
-            import platformdirs
-        except ImportError:
-            base = None
-        else:
-            value = platformdirs.user_runtime_dir("conda")
-            base = Path(value) if value else None
-        if base is not None:
-            return base / "broker"
-        if os.name == "nt":
-            root = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
-            return Path(root) / "conda" / "broker"
-        xdg_runtime = os.environ.get("XDG_RUNTIME_DIR")
-        if xdg_runtime:
-            return Path(xdg_runtime) / "conda" / "broker"
-        return Path(tempfile.gettempdir()) / f"conda-{os.getuid()}" / "broker"
+        return Path(platformdirs.user_runtime_dir("conda")) / "broker"
 
     @classmethod
     def default_log_dir(cls) -> Path:
         """Return the default log directory in the conda namespace."""
-        try:
-            import platformdirs
-        except ImportError:
-            base = None
-        else:
-            value = platformdirs.user_log_dir("conda")
-            base = Path(value) if value else None
-        if base is not None:
-            return base / "broker"
-        if os.name == "nt":
-            root = os.environ.get("LOCALAPPDATA") or Path.home()
-            return Path(root) / "conda" / "broker" / "logs"
-        xdg_state = os.environ.get("XDG_STATE_HOME")
-        root = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
-        return root / "conda" / "broker" / "logs"
+        return Path(platformdirs.user_log_dir("conda")) / "broker"
 
     @classmethod
     def resolve(
