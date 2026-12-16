@@ -134,6 +134,36 @@ def test_events_round_trip(service_paths: ServicePaths) -> None:
     assert events == [event.to_dict()]
 
 
+def test_follow_events_recovers_burst_across_rotation(service_paths, monkeypatch):
+    from conda_broker import state as state_module
+
+    state = StateStore(service_paths)
+    state.emit("old")
+    first = state.emit("first")
+    events = state.follow_events(limit=1)
+    assert next(events) == first.to_dict()
+    expected = [state.emit("same").to_dict() for _ in range(60)]
+    state.max_event_bytes = 1
+    expected.append(state.emit("rotated").to_dict())
+    monkeypatch.setattr(
+        state_module.time, "sleep", lambda _: pytest.fail("lost events")
+    )
+    assert [next(events) for _ in expected] == expected
+
+
+def test_active_broker_reads_large_history_locally(service_paths, monkeypatch):
+    from conda_broker import Broker
+    from conda_broker.ipc import MAX_MESSAGE_BYTES, IpcClient
+
+    state = StateStore(service_paths)
+    event = state.emit("large", message="x" * MAX_MESSAGE_BYTES)
+    monkeypatch.setattr(IpcClient, "ping", lambda self: True)
+    monkeypatch.setattr(
+        IpcClient, "call", lambda *args: pytest.fail("event history went over IPC")
+    )
+    assert Broker.current(service_paths).events()["events"] == [event.to_dict()]
+
+
 def test_events_rotate_and_read_previous_file(service_paths: ServicePaths) -> None:
     state = StateStore(service_paths, max_event_bytes=1)
 
