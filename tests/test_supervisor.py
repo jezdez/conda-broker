@@ -295,6 +295,7 @@ def test_supervisor_reports_endpoint_readiness(service_paths: ServicePaths) -> N
         statuses = supervisor.start_services(["api"])
 
         assert statuses[0].state == "starting"
+        supervisor.start_monitor()
         status = supervisor.wait_until_ready("api", timeout_s=3)
 
         endpoint = status.endpoints["default"]
@@ -311,7 +312,7 @@ def test_supervisor_reports_endpoint_readiness(service_paths: ServicePaths) -> N
             for event in state.read_events(limit=None)
         )
     finally:
-        supervisor.stop_services(["api"])
+        supervisor.shutdown()
 
 
 def test_health_events_are_emitted_only_on_transitions(
@@ -447,11 +448,12 @@ def test_exec_health_check_inherits_service_environment_and_cwd(
 
     try:
         supervisor.start_services([service.name])
+        supervisor.start_monitor()
         status = supervisor.wait_until_ready(service.name, timeout_s=2)
 
         assert status.ready is True
     finally:
-        supervisor.stop_services([service.name])
+        supervisor.shutdown()
 
 
 @pytest.mark.parametrize(
@@ -734,6 +736,19 @@ def test_monitor_survives_failed_restart_launch(
         assert supervisor.monitor_running is True
         assert runtime.starts >= 2
         assert supervisor.status_many([service.name])[0].state == "backing-off"
+    finally:
+        supervisor.shutdown()
+
+
+def test_wait_does_not_run_another_services_probe(service_paths):
+    registry = ServiceRegistry([_sleeping_service("ready"), _sleeping_service("new")])
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        supervisor.start_services(["ready"])
+        supervisor.monitor_once()
+        supervisor.start_services(["new"])
+        assert supervisor.wait_until_ready("ready", timeout_s=0.1).ready
+        assert not supervisor.is_ready("new")
     finally:
         supervisor.shutdown()
 

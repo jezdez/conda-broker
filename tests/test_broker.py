@@ -110,6 +110,7 @@ def test_dispatch_wait_service_reports_ready(
                 "params": {"services": ["api"]},
             }
         )
+        broker.supervisor.start_monitor()
         payload = broker.dispatch(
             {
                 "token": broker.token,
@@ -120,7 +121,7 @@ def test_dispatch_wait_service_reports_ready(
 
         assert payload["services"][0]["ready"] is True
     finally:
-        broker.supervisor.stop_services(["api"])
+        broker.supervisor.shutdown()
 
 
 def test_dispatch_rejects_unknown_service_enable(service_paths: ServicePaths) -> None:
