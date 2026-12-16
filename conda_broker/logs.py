@@ -111,7 +111,7 @@ class LogManager:
     def follow(self, service: str) -> Iterator[str]:
         path = self.path_for(service)
         self.paths.ensure()
-        stream = path.open("a+", encoding="utf-8")
+        stream = path.open("a+", encoding="utf-8", errors="replace")
         try:
             self.paths.secure(path)
             identity = self.file_identity(path)
@@ -123,7 +123,7 @@ class LogManager:
                 elif self.should_reopen(path, identity, stream.tell()):
                     stream.close()
                     self.paths.ensure()
-                    stream = path.open("a+", encoding="utf-8")
+                    stream = path.open("a+", encoding="utf-8", errors="replace")
                     self.paths.secure(path)
                     identity = self.file_identity(path)
                     stream.seek(0)
