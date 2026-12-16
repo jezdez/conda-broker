@@ -124,7 +124,7 @@ class ManagedProcess:
     stop_reason: str | None = None
     health: str = "unknown"
     healthy_since_monotonic: float | None = None
-    last_health_check: float = 0.0
+    last_health_check: float | None = None
     endpoints: dict[str, EndpointStatus] | None = None
     health_env: dict[str, str] = field(default_factory=dict, repr=False)
     health_cwd: str | None = None
@@ -732,16 +732,16 @@ class ServiceSupervisor:
                 if self._managed.get(name) is not managed or managed.stop_reason:
                     continue
                 check = managed.service.health_check
-                interval = check.interval_s
-                if (
-                    managed.health == "unknown"
-                    and managed.last_health_check
-                    and managed.last_health_check - managed.started_monotonic
-                    < check.start_period_s
-                ):
-                    interval = min(interval, 1.0)
-                if now - managed.last_health_check < interval:
-                    continue
+                last = managed.last_health_check
+                if last is not None:
+                    interval = check.interval_s
+                    if (
+                        managed.health == "unknown"
+                        and last - managed.started_monotonic < check.start_period_s
+                    ):
+                        interval = min(interval, 1.0)
+                    if now - last < interval:
+                        continue
                 managed.last_health_check = now
             healthy = managed.check_health()
             self.record_health(name, managed, now, healthy)
