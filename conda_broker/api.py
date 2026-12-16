@@ -236,6 +236,7 @@ class Broker:
                 time.sleep(0.1)
 
             python, env = self._interpreter()
+            env.pop("CONDA_BROKER_SERVICE_TOKEN", None)
             creationflags = 0
             if os.name == "nt":
                 creationflags = getattr(
@@ -620,6 +621,15 @@ class Service:
         """Return whether the service is ready for use."""
         status = self.status()
         return bool(status and status.ready)
+
+    def token(self) -> str | None:
+        """Get this launch's private credential without starting the service."""
+        try:
+            result = self.broker.ipc.call("service_token", {"service": self.name})
+        except BrokerNotRunningError:
+            return None
+        token = result.get("token")
+        return token if isinstance(token, str) else None
 
     def endpoint(
         self,

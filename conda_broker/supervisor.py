@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import socket
 import subprocess
 import threading
@@ -13,6 +14,7 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from http.client import HTTPConnection, HTTPException
 from typing import TYPE_CHECKING
 
 import psutil
@@ -128,6 +130,7 @@ class ManagedProcess:
     endpoints: dict[str, EndpointStatus] | None = None
     health_env: dict[str, str] = field(default_factory=dict, repr=False)
     health_cwd: str | None = None
+    service_token: str | None = field(default=None, repr=False)
     operation_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @classmethod
@@ -148,7 +151,12 @@ class ManagedProcess:
             CONDA_BROKER_RUNTIME_DIR=str(state_store.paths.runtime_dir),
             CONDA_BROKER_LOG_DIR=str(state_store.paths.log_dir),
         )
+        token = None
+        if service.authenticated:
+            token = "cbsvc_" + secrets.token_urlsafe(32)
+            bindings.environment["CONDA_BROKER_SERVICE_TOKEN"] = token
         process = runtime.start(service, extra_env=bindings.environment)
+        bindings.environment.pop("CONDA_BROKER_SERVICE_TOKEN", None)
         log_thread: threading.Thread | None = None
         managed: ManagedProcess | None = None
         try:
@@ -156,7 +164,7 @@ class ManagedProcess:
                 raise RuntimeError(
                     f"Service {service.name!r} did not expose process output"
                 )
-            log_thread = logs.start_capture(service.name, process.stdout)
+            log_thread = logs.start_capture(service.name, process.stdout, token=token)
             process_spec = service.merged_process()
             managed = cls(
                 service=service,
@@ -176,7 +184,9 @@ class ManagedProcess:
                     **bindings.environment,
                 },
                 health_cwd=process_spec.cwd,
+                service_token=token,
             )
+            managed.health_env.pop("CONDA_BROKER_SERVICE_TOKEN", None)
             try:
                 create_time = psutil.Process(process.pid).create_time()
             except psutil.NoSuchProcess:
@@ -285,9 +295,25 @@ class ManagedProcess:
             if url is None:
                 return False
             try:
+                if self.service_token and endpoint:
+                    # Send the credential only to the declared local socket.
+                    # Never use a proxy or follow a redirect with this header.
+                    connection = HTTPConnection(
+                        endpoint.host, endpoint.port, timeout=check.timeout_s
+                    )
+                    try:
+                        connection.request(
+                            "GET",
+                            endpoint.path or "/",
+                            headers={"Authorization": f"Bearer {self.service_token}"},
+                        )
+                        with connection.getresponse() as response:
+                            return 200 <= response.status < 400
+                    finally:
+                        connection.close()
                 with urllib.request.urlopen(url, timeout=check.timeout_s) as response:
                     return 200 <= response.status < 400
-            except (OSError, ValueError):
+            except (OSError, ValueError, HTTPException):
                 return False
         if check.type == "exec":
             try:

@@ -264,6 +264,7 @@ class CondaService:
     dependencies: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
     cwd: str | None = None
+    authenticated: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "name", ServiceName(self.name))
@@ -288,7 +289,17 @@ class CondaService:
             raise ValueError(
                 "Service endpoint names must have unique environment variable names"
             )
-        automatic_env = {"CONDA_BROKER_SERVICE_NAME"}
+        if self.authenticated and not self.endpoints:
+            raise ValueError("Authenticated services need a local endpoint")
+        if self.authenticated and any(
+            ep.host not in {"127.0.0.1", "::1", "localhost"} for ep in self.endpoints
+        ):
+            raise ValueError("Authenticated endpoints must use a loopback host")
+        if "CONDA_BROKER_SERVICE_TOKEN" in self.env or (
+            self.process and "CONDA_BROKER_SERVICE_TOKEN" in self.process.env
+        ):
+            raise ValueError("CONDA_BROKER_SERVICE_TOKEN is reserved for the broker")
+        automatic_env = {"CONDA_BROKER_SERVICE_NAME", "CONDA_BROKER_SERVICE_TOKEN"}
         for slug in endpoint_slugs:
             prefix = f"CONDA_BROKER_ENDPOINT_{slug}"
             automatic_env.update(
@@ -354,6 +365,7 @@ class CondaService:
             "summary": self.summary,
             "source": self.source,
             "runtime": self.runtime,
+            "authenticated": self.authenticated,
             "start_policy": self.start_policy,
             "restart_policy": self.restart_policy,
             "health_check": self.health_check.to_dict(),
