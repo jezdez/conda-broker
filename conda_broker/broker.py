@@ -273,17 +273,12 @@ class BrokerServer:
         if method == "endpoint":
             service = str(params.get("service", ""))
             endpoint = str(params.get("endpoint", "default"))
-            status = self.supervisor.status_many([service])[0].to_dict()
-            endpoints = status.get("endpoints")
-            selected = None
-            if isinstance(endpoints, dict):
-                value = endpoints.get(endpoint)
-                if isinstance(value, dict):
-                    selected = value
+            status = self.supervisor.status_many([service])[0]
+            selected = status.endpoint(endpoint)
             return {
                 "service": service,
-                "endpoint": selected,
-                "endpoints": endpoints if isinstance(endpoints, dict) else {},
+                "endpoint": selected.to_dict() if selected else None,
+                "endpoints": status.endpoints,
             }
         if method == "list_services":
             return {
