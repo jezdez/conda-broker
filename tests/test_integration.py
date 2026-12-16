@@ -56,7 +56,7 @@ def _run_cli(paths: ServicePaths, *args: str) -> dict[str, object]:
         text=True,
         timeout=20,
     )
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 0, result.stderr or result.stdout
     payload = json.loads(result.stdout)
     assert isinstance(payload, dict)
     return payload

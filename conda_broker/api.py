@@ -371,6 +371,7 @@ class Broker:
         result = self.ipc.call(
             "restart_services",
             {"services": names},
+            timeout=timeout_s,
         )
         return StatusSnapshot.from_dict(result)
 

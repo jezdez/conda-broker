@@ -496,6 +496,19 @@ def test_start_services_requires_a_name(service_paths: ServicePaths) -> None:
         Broker.current(service_paths).start_services([])
 
 
+def test_restart_passes_the_requested_timeout_to_ipc(monkeypatch, service_paths):
+    calls = []
+
+    def call(self, method, params=None, *, timeout=2.0):
+        calls.append((method, timeout))
+        return {"services": []}
+
+    monkeypatch.setattr(IpcClient, "ping", lambda self: True)
+    monkeypatch.setattr(IpcClient, "call", call)
+    Broker.current(service_paths).restart_services("api", timeout_s=10)
+    assert calls == [("restart_services", 10)]
+
+
 def test_wait_uses_service_timeout_for_ipc_call(
     monkeypatch,
     service_paths: ServicePaths,
