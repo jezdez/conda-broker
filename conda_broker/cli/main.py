@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
@@ -44,8 +45,8 @@ class BrokerCLI:
 
     def positive_float(self, value: str) -> float:
         parsed = float(value)
-        if parsed <= 0:
-            raise argparse.ArgumentTypeError("must be greater than 0")
+        if not isfinite(parsed) or parsed <= 0:
+            raise argparse.ArgumentTypeError("must be finite and greater than 0")
         return parsed
 
     def add_common_options(

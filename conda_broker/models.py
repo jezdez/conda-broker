@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from math import isfinite
 from typing import TYPE_CHECKING
 
+from .exceptions import InvalidServiceNameError
+
 if TYPE_CHECKING:
     from typing import Any
 
@@ -26,7 +28,7 @@ class ServiceName(str):
 
     def __new__(cls, value: str) -> ServiceName:
         if not SERVICE_NAME_RE.fullmatch(value):
-            raise ValueError(
+            raise InvalidServiceNameError(
                 "Service names must contain only letters, numbers, '.', '_', and '-' "
                 f"and must not be empty: {value!r}"
             )

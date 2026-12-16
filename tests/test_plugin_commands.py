@@ -43,6 +43,14 @@ def test_plugin_service_commands_configure_parser() -> None:
         parser.parse_args(["start"])
 
 
+@pytest.mark.parametrize("value", ["nan", "inf"])
+def test_plugin_timeout_must_be_finite(value):
+    parser = argparse.ArgumentParser()
+    BrokerServiceCommands(("example",)).configure_parser(parser)
+    with pytest.raises(SystemExit):
+        parser.parse_args(["services", "wait", "example", "--timeout", value])
+
+
 def test_plugin_service_commands_reject_foreign_service() -> None:
     commands = BrokerServiceCommands(("plugin.api",))
     parser = argparse.ArgumentParser(prog="conda my-plugin")

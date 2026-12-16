@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -258,8 +259,8 @@ class BrokerServiceCommands:
     @staticmethod
     def positive_float(value: str) -> float:
         parsed = float(value)
-        if parsed <= 0:
-            raise argparse.ArgumentTypeError("must be greater than 0")
+        if not isfinite(parsed) or parsed <= 0:
+            raise argparse.ArgumentTypeError("must be finite and greater than 0")
         return parsed
 
     def execute(
