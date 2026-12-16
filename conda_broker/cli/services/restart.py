@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from ... import Broker
-from ...paths import ServicePaths
 from .common import BrokerConsole
 
 
 def execute_restart(args, *, console=None) -> int:
-    broker = Broker.current(ServicePaths.resolve(args.runtime_dir, args.log_dir))
+    broker = args.broker
     if args.services:
         payload = broker.restart_services(
             tuple(args.services),

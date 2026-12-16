@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from ... import Broker
-from ...paths import ServicePaths
 from .common import BrokerConsole
 
 
 def execute_endpoint(args, *, console=None) -> int:
-    paths = ServicePaths.resolve(args.runtime_dir, args.log_dir)
-    snapshot = Broker.current(paths).status(args.service)
+    snapshot = args.broker.status(args.service)
     status = snapshot.services[0] if snapshot.services else None
     selected = status.endpoint(args.endpoint) if status else None
     payload = {

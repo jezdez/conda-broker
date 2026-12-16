@@ -22,6 +22,37 @@ cb --runtime-dir /tmp/conda-broker-runtime --log-dir /tmp/conda-broker-logs stat
 cb status --runtime-dir /tmp/conda-broker-runtime --log-dir /tmp/conda-broker-logs
 ```
 
+## Select a conda installation
+
+By default, installations share one broker per user. To keep installations
+separate, pass the prefix containing Python, `conda-broker` and your
+providers. Use the same prefix for each command.
+
+```bash
+cb --prefix "$CONDA_PREFIX" list
+cb --prefix "$CONDA_PREFIX" start
+cb --prefix "$CONDA_PREFIX" status
+cb --prefix "$CONDA_PREFIX" stop
+```
+
+```python
+import os
+
+from conda_broker import Broker
+
+broker = Broker.current(prefix=os.environ["CONDA_PREFIX"])
+snapshot = broker.status()
+```
+
+Each prefix gets a subdirectory under both resolved directories, including
+explicit overrides. The name comes from a hash of the resolved prefix path.
+An offline list or status query runs provider discovery with the selected
+Python and leaves the broker stopped. Choose an installation you trust
+because discovery imports its installed providers.
+
+Prefix selection does not run activation scripts. Run provider development
+commands with the installation's own `cb dev` in its activated environment.
+
 ## Environment Variables
 
 ```bash
