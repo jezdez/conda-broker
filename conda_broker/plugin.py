@@ -35,12 +35,12 @@ def conda_settings():
     yield CondaSetting(
         name="broker_runtime_dir",
         description="Runtime directory for conda-broker state.",
-        parameter=PrimitiveParameter(None, element_type=str),
+        parameter=PrimitiveParameter("", element_type=str),
         aliases=("conda_broker_runtime_dir",),
     )
     yield CondaSetting(
         name="broker_log_dir",
         description="Log directory for conda-broker and service logs.",
-        parameter=PrimitiveParameter(None, element_type=str),
+        parameter=PrimitiveParameter("", element_type=str),
         aliases=("conda_broker_log_dir",),
     )

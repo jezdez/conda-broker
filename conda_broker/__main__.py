@@ -13,6 +13,13 @@ def main(args: list[str] | None = None) -> None:
     if args is None:
         parser.prog = Path(sys.argv[0]).name
     parsed = parser.parse_args(args)
+    try:
+        from conda.base.context import reset_context
+    except ModuleNotFoundError as exc:
+        if exc.name != "conda":
+            raise
+    else:
+        reset_context()
     raise SystemExit(execute_broker(parsed, parser=parser))
 
 
