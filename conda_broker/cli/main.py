@@ -55,7 +55,6 @@ class BrokerCLI:
         suppress_defaults: bool = False,
     ) -> None:
         path_default = argparse.SUPPRESS if suppress_defaults else None
-        json_default = argparse.SUPPRESS if suppress_defaults else False
         parser.add_argument(
             "--runtime-dir",
             type=Path,
@@ -71,7 +70,7 @@ class BrokerCLI:
         parser.add_argument(
             "--json",
             action="store_true",
-            default=json_default,
+            default=argparse.SUPPRESS,
             help="Emit machine-readable JSON.",
         )
 
@@ -271,6 +270,7 @@ class BrokerCLI:
             if parser is not None:
                 parser.print_help()
             return 0
+        args.json = getattr(args, "json", False)
         try:
             module_name, function_name = self.commands[args.subcmd]
             module = importlib.import_module(module_name)

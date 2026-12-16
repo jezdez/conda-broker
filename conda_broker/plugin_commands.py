@@ -241,7 +241,7 @@ class BrokerServiceCommands:
         parser.add_argument(
             "--json",
             action="store_true",
-            default=False,
+            default=argparse.SUPPRESS,
             help="Emit machine-readable JSON.",
         )
 
@@ -269,6 +269,7 @@ class BrokerServiceCommands:
         console: Console | None = None,
     ) -> int:
         """Execute a scoped broker service command."""
+        args.json = getattr(args, "json", False)
         return _BrokerServiceCommand(self, args, BrokerConsole(console)).execute()
 
 

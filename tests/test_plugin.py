@@ -86,3 +86,22 @@ def test_provider_hookspec_uses_broker_name() -> None:
     from conda_broker import hookspec
 
     assert hasattr(hookspec, "conda_broker_services")
+
+
+def test_conda_global_json_reaches_broker_status(tmp_path, monkeypatch):
+    import json
+    import subprocess
+    import sys
+
+    pytest.importorskip("conda")
+    monkeypatch.setenv("CONDA_BROKER_RUNTIME_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("CONDA_BROKER_LOG_DIR", str(tmp_path / "logs"))
+    result = subprocess.run(
+        [sys.executable, "-m", "conda", "--json", "broker", "status"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert json.loads(result.stdout)["broker"]["running"] is False
