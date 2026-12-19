@@ -286,6 +286,40 @@ def test_broker_rejects_oversized_ipc_request(
             broker.stop(timeout_s=10)
 
 
+def test_broker_drops_client_that_trickles_its_request(
+    service_paths: ServicePaths,
+) -> None:
+    broker = Broker.current(service_paths)
+    try:
+        broker.start(timeout_s=10)
+        info = ServerInfo.read(service_paths.server_file)
+        start = time.monotonic()
+        received = b""
+        with socket.create_connection((info.host, info.port), timeout=1) as client:
+            # One byte a second never trips a per-read timeout. Sending stops
+            # before the deadline so no byte races the reply, which Windows
+            # would turn into a reset that drops it.
+            while time.monotonic() - start < 10:
+                try:
+                    if time.monotonic() - start < 4:
+                        client.sendall(b" ")
+                    chunk = client.recv(65536)
+                except TimeoutError:
+                    continue
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                received += chunk
+
+        assert time.monotonic() - start < 6.5
+        assert b"timed out" in received
+        assert broker.running()
+    finally:
+        if broker.running():
+            broker.stop(timeout_s=10)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX signal lifecycle")
 def test_broker_sigterm_stops_managed_processes(
     integration_provider: Path,

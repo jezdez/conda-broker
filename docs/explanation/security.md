@@ -4,8 +4,9 @@ The broker is local-first and user-scoped.
 
 - IPC listens only on localhost.
 - The auth token is generated per broker process.
-- IPC requests and responses are limited to 1 MiB, and idle request reads time
-  out after five seconds.
+- IPC requests and responses are limited to 1 MiB. A client must send its
+  whole request within five seconds, or the broker answers with a timeout
+  error and closes the connection.
 - Connection info is written to a runtime file with restrictive permissions
   where the platform supports it.
 - Clients reject server-file hosts that do not resolve to loopback, so a
