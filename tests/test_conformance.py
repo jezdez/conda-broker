@@ -92,6 +92,33 @@ def test_run_service_start_stop_captures_logs() -> None:
     }
 
 
+def test_harness_keeps_service_and_probe_events_in_workspace(monkeypatch, tmp_path):
+    for key in ("RUNTIME", "LOG"):
+        monkeypatch.setenv(f"CONDA_BROKER_{key}_DIR", str(tmp_path / key))
+    emit = "from conda_broker import Broker; Broker.current().emit_event"
+    service = CondaService(
+        "events",
+        "Events",
+        "tests",
+        process=ProcessSpec(
+            (
+                sys.executable,
+                "-c",
+                f"{emit}('child.event'); import time; time.sleep(20)",
+            )
+        ),
+        health_check=HealthCheck(
+            type="exec", command=(sys.executable, "-c", f"{emit}('probe.event')")
+        ),
+    )
+    result = ConformanceSuite(ServiceRegistry([service])).run(
+        "events", duration_s=1, timeout_s=5
+    )
+    assert {"child.event", "probe.event"} <= {e["type"] for e in result.events}
+    assert not (tmp_path / "RUNTIME").exists()
+    assert not (tmp_path / "LOG").exists()
+
+
 def test_run_service_checks_declared_endpoints() -> None:
     service = _http_service("api")
     registry = ServiceRegistry([service])
