@@ -51,6 +51,8 @@ class ServerInfo:
         if not path.exists():
             raise BrokerNotRunningError("conda-broker broker is not running")
         data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise BrokerNotRunningError("Invalid broker metadata")
         host = str(data["host"])
         try:
             loopback = host == "localhost" or ip_address(host).is_loopback
@@ -92,7 +94,7 @@ class IpcClient:
     ) -> dict[str, Any]:
         try:
             info = ServerInfo.read(self.server_file)
-        except (OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
+        except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
             raise BrokerNotRunningError("conda-broker broker is not reachable") from exc
 
         request = {
