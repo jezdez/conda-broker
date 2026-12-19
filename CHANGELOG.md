@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
 ### Added
 
 - Python 3.15 support, tested in CI on Linux, macOS and Windows.
@@ -15,6 +17,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time. With `--wait`, `--timeout` defaults to 30 seconds per service.
   Provider plugin `services start` commands take `--wait` too.
 - `cb status` takes several service names, like `cb start` and `cb stop`.
+
+### Changed
+
+- `cb doctor` exits with status 1 when a provider failed to load. It
+  listed the provider errors but still exited 0.
+- Every command shows the broker state as one line, such as
+  `conda-broker: running`. `cb stop` and `cb restart` printed a table
+  instead, and `cb status` printed `(started -)`. `(started now)` appears
+  only when the command launched the broker. Scripts should read
+  `--json` output, which did not change.
+- `cb list` names its "Autostart" column "Start policy" and shows the
+  provider's `start_policy` value, `manual` or `enabled`, so it no longer
+  reads like a second "Enabled" column.
+- Every `cb` option has help text, and `cb restart --help` says that
+  leaving out the services restarts the broker.
 
 ### Fixed
 
@@ -25,21 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later, left those services disabled. Because 0.2.0 did not record which
   defaults it applied, a default service you disabled under 0.2.0 is
   enabled once more; run `cb disable` again to turn it off.
-- `cb doctor` exits with status 1 when a provider failed to load. It
-  listed the provider errors but still exited 0.
 - `cb logs` with a misspelled service name reports "Unknown service" and
   exits with status 1. It used to print nothing and exit 0.
 - Error messages no longer repeat the name, as in "conda-broker:
   conda-broker broker is not running".
-- Every command shows the broker state as one line, such as
-  `conda-broker: running`. `cb stop` and `cb restart` printed a table
-  instead, and `cb status` printed `(started -)`. `(started now)` now
-  appears only when the command launched the broker.
-- `cb list` names its "Autostart" column "Start policy" and shows the
-  provider's `start_policy` value, `manual` or `enabled`, so it no longer
-  reads like a second "Enabled" column.
-- Every `cb` option has help text, and `cb restart --help` says that
-  leaving out the services restarts the broker.
 
 ## [0.2.0] - 2026-12-19
 
