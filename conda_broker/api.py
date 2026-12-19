@@ -10,7 +10,7 @@ import sys
 import time
 import uuid
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -35,6 +35,7 @@ from .registry import ServiceRegistry
 from .state import StateStore
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from typing import Any
 
     from .models import EndpointStatus
@@ -102,6 +103,17 @@ class StatusSnapshot:
             data["broker"] = self.broker.to_dict()
         data["services"] = [service.to_dict() for service in self.services]
         return data
+
+    def select(self, names: Iterable[str]) -> StatusSnapshot:
+        """Keep only the named services, rejecting a name that is not listed."""
+        selected = set(names)
+        missing = sorted(selected - {service.name for service in self.services})
+        if missing:
+            raise UnknownServiceError(f"Unknown service: {missing[0]}")
+        return replace(
+            self,
+            services=tuple(s for s in self.services if s.name in selected),
+        )
 
 
 @dataclass(frozen=True)

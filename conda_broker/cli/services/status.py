@@ -6,6 +6,8 @@ from .common import BrokerConsole
 
 
 def execute_status(args, *, console=None) -> int:
-    payload = args.broker.status(args.service).to_dict()
-    BrokerConsole(console).emit(args, payload)
+    snapshot = args.broker.status()
+    if args.services:
+        snapshot = snapshot.select(args.services)
+    BrokerConsole(console).emit(args, snapshot.to_dict())
     return 0
