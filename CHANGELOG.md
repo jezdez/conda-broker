@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exits with status 1. It used to print nothing and exit 0.
 - Error messages no longer repeat the name, as in "conda-broker:
   conda-broker broker is not running".
+- Every command shows the broker state as one line, such as
+  `conda-broker: running`. `cb stop` and `cb restart` printed a table
+  instead, and `cb status` printed `(started -)`. `(started now)` now
+  appears only when the command launched the broker.
 
 ## [0.2.0] - 2026-12-19
 
