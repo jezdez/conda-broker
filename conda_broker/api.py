@@ -182,6 +182,7 @@ class Broker:
                     ) from None
                 time.sleep(0.1)
 
+        process = None
         try:
             if self.running():
                 return BrokerState(running=True, started=False)
@@ -227,6 +228,12 @@ class Broker:
                 )
 
             while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    if self.running():
+                        return BrokerState(running=True, started=False)
+                    raise BrokerNotRunningError(
+                        "Broker exited before startup completed"
+                    )
                 if self.running():
                     try:
                         owner_pid = ServerInfo.read(self.paths.server_file).pid
@@ -244,6 +251,15 @@ class Broker:
                     )
                 time.sleep(0.1)
             raise BrokerNotRunningError("Timed out waiting for conda-broker broker")
+        except BaseException:
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            raise
         finally:
             startup_lock.release()
 

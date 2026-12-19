@@ -239,6 +239,32 @@ def test_set_enabled_unknown_service_offline_raises(
     assert not service_paths.enabled_file.exists()
 
 
+def test_start_timeout_reaps_only_launched_child(monkeypatch, service_paths):
+    import subprocess
+    import sys
+
+    popen = subprocess.Popen
+    children = []
+
+    def delayed_broker(argv, **kwargs):
+        child = popen([sys.executable, "-c", "import time; time.sleep(20)"], **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", delayed_broker)
+    try:
+        with pytest.raises(BrokerNotRunningError, match="Timed out"):
+            Broker.current(service_paths).start(timeout_s=0.15)
+        assert len(children) == 1
+        assert children[0].poll() is not None
+        assert service_paths.lock_available(service_paths.startup_lock_file)
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
+
 def test_broker_started_context_stops_only_when_it_started(
     monkeypatch,
     service_paths: ServicePaths,
