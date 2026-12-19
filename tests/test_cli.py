@@ -171,6 +171,12 @@ def test_invalid_log_name_reports_json_error(service_paths, capsys):
     assert "bad/name" in json.loads(capsys.readouterr().out)["error"]
 
 
+def test_plugin_without_subcommand_prints_help(capsys):
+    args = generate_broker_parser().parse_args([])
+    assert execute_broker(args) == 0
+    assert "status" in capsys.readouterr().out
+
+
 def test_no_subcommand_prints_help(capsys) -> None:
     parser = generate_broker_parser()
     args = parser.parse_args([])
