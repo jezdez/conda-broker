@@ -367,9 +367,6 @@ class BrokerServer:
                     service=service,
                 )
             return {"enabled": sorted(self.state.enabled_services())}
-        if method == "events":
-            # Current clients read the journal directly; 0.1.x clients call this.
-            return {"events": self.state.read_events(limit=params.get("limit"))}
         if method == "emit_event":
             event = self.state.emit(
                 str(params.get("type", "plugin.event")),
@@ -379,10 +376,8 @@ class BrokerServer:
             )
             return {"event": event.to_dict()}
         if method == "shutdown":
-            # 0.2.0 clients guard shutdown with the instance ID.
-            if params.get("instance_id") not in (None, self.instance_id) or params.get(
-                "launch_id"
-            ) not in (None, self.launch_id):
+            # A context stops only the broker it launched; `cb stop` sends no ID.
+            if params.get("launch_id") not in (None, self.launch_id):
                 return {"stopping": False}
             # Clients wait longer for each service the shutdown still stops.
             running = sum(status.running for status in self.supervisor.status_many())
@@ -400,11 +395,10 @@ def main(args: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the conda-broker broker.")
     parser.add_argument("--runtime-dir", type=Path, default=None)
     parser.add_argument("--log-dir", type=Path, default=None)
+    parser.add_argument("--launch-id", default="")
     parsed = parser.parse_args(args)
     paths = ServicePaths.resolve(parsed.runtime_dir, parsed.log_dir)
-    # Services must not inherit the launch ID.
-    launch_id = os.environ.pop("CONDA_BROKER_LAUNCH_ID", "")
-    return BrokerServer(paths, launch_id=launch_id).run()
+    return BrokerServer(paths, launch_id=parsed.launch_id).run()
 
 
 if __name__ == "__main__":

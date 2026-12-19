@@ -40,33 +40,21 @@ class ServicePaths:
         runtime_dir: Path | str | None = None,
         log_dir: Path | str | None = None,
     ) -> ServicePaths:
-        runtime_setting = None
-        log_setting = None
-        try:
-            from conda.base.context import context
-        except ImportError:
-            pass
-        else:
-            runtime_setting = getattr(context.plugins, "broker_runtime_dir", None)
-            log_setting = getattr(context.plugins, "broker_log_dir", None)
-        runtime = (
-            Path(runtime_dir)
-            if runtime_dir is not None
-            else Path(
-                os.environ.get("CONDA_BROKER_RUNTIME_DIR")
-                or runtime_setting
-                or cls.default_runtime_dir()
-            )
-        )
-        logs = (
-            Path(log_dir)
-            if log_dir is not None
-            else Path(
-                os.environ.get("CONDA_BROKER_LOG_DIR")
-                or log_setting
-                or cls.default_log_dir()
-            )
-        )
+        runtime = runtime_dir or os.environ.get("CONDA_BROKER_RUNTIME_DIR")
+        logs = log_dir or os.environ.get("CONDA_BROKER_LOG_DIR")
+        if not (runtime and logs):
+            # Reading conda settings imports every installed conda plugin.
+            try:
+                from conda.base.context import context
+            except ImportError:
+                pass
+            else:
+                runtime = runtime or getattr(
+                    context.plugins, "broker_runtime_dir", None
+                )
+                logs = logs or getattr(context.plugins, "broker_log_dir", None)
+        runtime = runtime or cls.default_runtime_dir()
+        logs = logs or cls.default_log_dir()
         return cls(
             runtime_dir=Path(os.path.abspath(os.path.expanduser(str(runtime)))),
             log_dir=Path(os.path.abspath(os.path.expanduser(str(logs)))),

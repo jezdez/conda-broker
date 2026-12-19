@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
 
 import pytest
 
@@ -35,6 +36,21 @@ def test_service_paths_are_absolute_and_expand_user(monkeypatch, tmp_path) -> No
     assert relative.runtime_dir == tmp_path / "broker"
     assert relative.log_dir.is_absolute()
     assert "~" not in relative.log_dir.parts
+
+
+class NoCondaSettings:
+    def __getattr__(self, name: str) -> object:
+        raise AssertionError("loaded conda settings, which imports every conda plugin")
+
+
+def test_set_paths_skip_conda_settings(monkeypatch, tmp_path) -> None:
+    monkeypatch.setitem(sys.modules, "conda.base.context", NoCondaSettings())
+    monkeypatch.setenv("CONDA_BROKER_LOG_DIR", str(tmp_path / "logs"))
+
+    paths = ServicePaths.resolve(tmp_path / "runtime")
+
+    assert paths.runtime_dir == tmp_path / "runtime"
+    assert paths.log_dir == tmp_path / "logs"
 
 
 def test_service_paths_reject_insecure_existing_directory(tmp_path) -> None:
