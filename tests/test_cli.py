@@ -131,6 +131,8 @@ def test_wait_parser_args() -> None:
         ["wait", "package-cache", "--timeout", "0"],
         ["logs", "package-cache", "--lines", "0"],
         ["events", "--lines", "-1"],
+        ["wait", "example", "--timeout", "nan"],
+        ["dev", "run", "example", "--duration", "inf"],
     ],
 )
 def test_parser_rejects_non_positive_numeric_options(argv: list[str]) -> None:
@@ -138,6 +140,22 @@ def test_parser_rejects_non_positive_numeric_options(argv: list[str]) -> None:
 
     with pytest.raises(SystemExit):
         parser.parse_args(argv)
+
+
+def test_invalid_log_name_reports_json_error(service_paths, capsys):
+    args = generate_broker_parser().parse_args(
+        [
+            "--runtime-dir",
+            str(service_paths.runtime_dir),
+            "--log-dir",
+            str(service_paths.log_dir),
+            "logs",
+            "bad/name",
+            "--json",
+        ]
+    )
+    assert execute_broker(args) == 1
+    assert "bad/name" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_no_subcommand_prints_help(capsys) -> None:

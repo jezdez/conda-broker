@@ -15,6 +15,10 @@ class ServiceValidationError(CondaBrokerError):
     code = "service-validation"
 
 
+class InvalidServiceNameError(ServiceValidationError, ValueError):
+    """A service or endpoint name contains unsupported characters."""
+
+
 class DuplicateServiceError(ServiceValidationError):
     """Two providers registered the same service name."""
 
