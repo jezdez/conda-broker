@@ -146,6 +146,52 @@ def test_windows_taskkill_targets_process_tree(
     assert commands == [expected]
 
 
+def test_background_commands_cannot_read_callers_input(tmp_path):
+    import subprocess
+
+    script = """
+import sys
+from pathlib import Path
+from conda_broker.models import CondaService, ProcessSpec, HealthCheck
+from conda_broker.paths import ServicePaths
+from conda_broker.registry import ServiceRegistry
+from conda_broker.state import StateStore
+from conda_broker.supervisor import ServiceSupervisor
+
+paths = ServicePaths(Path("runtime"), Path("logs"))
+probe = (sys.executable, "-c", "import os,sys; sys.exit(bool(os.read(0,1)))")
+reader = "import os,time; print(bool(os.read(0,1)), flush=True); time.sleep(10)"
+service = CondaService(
+    "reader", "Reader", "tests",
+    process=ProcessSpec((sys.executable, "-c", reader)),
+    health_check=HealthCheck(type="exec", command=probe),
+)
+supervisor = ServiceSupervisor(ServiceRegistry([service]), StateStore(paths), paths)
+try:
+    supervisor.start_services(["reader"])
+    supervisor.monitor_once()
+    print(supervisor.is_ready("reader"))
+    import time
+    for _ in range(100):
+        if supervisor.logs.read_lines("reader"):
+            break
+        time.sleep(0.01)
+    print(supervisor.logs.read_lines("reader"))
+finally:
+    supervisor.shutdown()
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        input="caller input\\nmore input\\n",
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    assert result.stdout.splitlines() == ["True", "['False']"]
+
+
 def test_supervisor_start_stop_real_process(service_paths: ServicePaths) -> None:
     service = _sleeping_service("sleeper")
     supervisor = ServiceSupervisor(

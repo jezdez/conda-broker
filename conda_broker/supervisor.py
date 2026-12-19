@@ -293,6 +293,7 @@ class ManagedProcess:
                     check.command,
                     timeout=check.timeout_s,
                     check=False,
+                    stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     cwd=self.health_cwd,

@@ -219,6 +219,7 @@ class Broker:
                         str(self.paths.log_dir),
                     ],
                     env=env,
+                    stdin=subprocess.DEVNULL,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     start_new_session=(os.name != "nt"),
