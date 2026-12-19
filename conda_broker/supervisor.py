@@ -121,6 +121,8 @@ class ManagedProcess:
     instance_id: str = field(repr=False)
     started_at: str
     started_monotonic: float
+    # The first launch's started_at, kept across monitor restarts for owners.
+    origin: str = ""
     restart_count: int = 0
     backoff_s: float = 1.0
     stop_reason: str | None = None
@@ -144,6 +146,7 @@ class ManagedProcess:
         instance_id: str,
         restart_count: int,
         backoff_s: float,
+        origin: str | None = None,
     ) -> ManagedProcess:
         bindings = EndpointBindings.allocate(service)
         bindings.release()
@@ -158,7 +161,6 @@ class ManagedProcess:
         process = runtime.start(service, extra_env=bindings.environment)
         bindings.environment.pop("CONDA_BROKER_SERVICE_TOKEN", None)
         log_thread: threading.Thread | None = None
-        managed: ManagedProcess | None = None
         try:
             if process.stdout is None:
                 raise RuntimeError(
@@ -166,6 +168,7 @@ class ManagedProcess:
                 )
             log_thread = logs.start_capture(service.name, process.stdout, token=token)
             process_spec = service.merged_process()
+            started_at = datetime.now(timezone.utc).isoformat()
             managed = cls(
                 service=service,
                 process=process,
@@ -173,8 +176,9 @@ class ManagedProcess:
                 runtime=runtime,
                 state_store=state_store,
                 instance_id=instance_id,
-                started_at=datetime.now(timezone.utc).isoformat(),
+                started_at=started_at,
                 started_monotonic=time.monotonic(),
+                origin=origin or started_at,
                 restart_count=restart_count,
                 backoff_s=backoff_s,
                 endpoints=bindings.endpoints,
@@ -214,8 +218,6 @@ class ManagedProcess:
             )
             return managed
         except BaseException:
-            if managed is not None:
-                managed.stop_reason = "start-failed"
             with suppress(Exception):
                 runtime.kill(process)
             with suppress(Exception):
@@ -311,7 +313,9 @@ class ManagedProcess:
                             return 200 <= response.status < 400
                     finally:
                         connection.close()
-                with urllib.request.urlopen(url, timeout=check.timeout_s) as response:
+                # Local services: never route the probe through a proxy.
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with opener.open(url, timeout=check.timeout_s) as response:
                     return 200 <= response.status < 400
             except (OSError, ValueError, HTTPException):
                 return False
@@ -387,6 +391,7 @@ class PendingRestart:
     due_at: float
     restart_count: int
     backoff_s: float
+    origin: str
 
 
 class ServiceSupervisor:
@@ -558,9 +563,10 @@ class ServiceSupervisor:
         """Start services and report which requested services were launched."""
         targets = list(names)
         with self._lock:
+            # A backing-off service belongs to whoever started it before.
             already_running = {
                 name for name, item in self._managed.items() if item.running
-            }
+            } | set(self._pending)
             statuses = self.start_services(targets)
             dependencies = {
                 name: item.started_at
@@ -579,13 +585,15 @@ class ServiceSupervisor:
         for name, started_at in reversed(launches.items()):
             with self._lock:
                 managed = self._managed.get(name)
-                if managed is None or managed.started_at != started_at:
+                owner = managed or self._pending.get(name)
+                if owner is None or owner.origin != started_at:
                     continue
                 consumers = (self._managed.keys() | self._pending.keys()) - {name}
                 if any(s.name == name for s in self.registry.startup_order(consumers)):
                     continue
-                managed.stop_reason = "user"
-            self.stop_services([name])
+                if managed is not None:
+                    managed.stop_reason = "user"
+            self.stop_services([name], started_at=started_at)
 
     def stop_services(
         self, names: Iterable[str] | None = None, *, started_at: str | None = None
@@ -598,7 +606,8 @@ class ServiceSupervisor:
             managed_processes: list[tuple[str, ManagedProcess]] = []
             for name in resolved_targets:
                 managed = self._managed.get(name)
-                if started_at and (managed is None or managed.started_at != started_at):
+                owner = managed or self._pending.get(name)
+                if started_at and (owner is None or owner.origin != started_at):
                     continue
                 self._pending.pop(name, None)
                 if managed is None:
@@ -718,6 +727,7 @@ class ServiceSupervisor:
         *,
         restart_count: int = 0,
         backoff_s: float = 1.0,
+        origin: str | None = None,
     ) -> None:
         """Ensure one already-resolved service has a managed process."""
         with self._lock:
@@ -751,6 +761,7 @@ class ServiceSupervisor:
                 instance_id=self.instance_id,
                 restart_count=restart_count,
                 backoff_s=backoff_s,
+                origin=origin,
             )
 
     def _monitor_loop(self) -> None:
@@ -822,6 +833,7 @@ class ServiceSupervisor:
                             backoff_s=(
                                 pending.backoff_s if service.name == name else 1.0
                             ),
+                            origin=pending.origin if service.name == name else None,
                         )
             except Exception as exc:
                 delay_s = min(60.0, pending.backoff_s)
@@ -831,6 +843,7 @@ class ServiceSupervisor:
                         due_at=time.monotonic() + delay_s,
                         restart_count=pending.restart_count + 1,
                         backoff_s=min(60.0, delay_s * 2),
+                        origin=pending.origin,
                     )
                 self.state.emit(
                     "service.start_failed",
@@ -892,6 +905,7 @@ class ServiceSupervisor:
             due_at=time.monotonic() + delay_s,
             restart_count=managed.restart_count + 1,
             backoff_s=next_backoff,
+            origin=managed.origin,
         )
         self.state.emit(
             "service.restart_scheduled",

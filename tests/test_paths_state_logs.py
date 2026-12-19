@@ -9,6 +9,7 @@ import os
 import pytest
 
 from conda_broker import logs as logs_module
+from conda_broker import paths as paths_module
 from conda_broker.files import FileLock
 from conda_broker.logs import LogManager
 from conda_broker.paths import ServicePaths
@@ -82,6 +83,33 @@ def test_atomic_write_helpers_restrict_file_permissions(tmp_path) -> None:
     assert text_file.read_text(encoding="utf-8") == "123\n"
     assert data_file.stat().st_mode & 0o777 == 0o600
     assert text_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_atomic_write_syncs_before_replace(monkeypatch, service_paths) -> None:
+    target = service_paths.runtime_dir / "enabled.json"
+    synced: list[bool] = []
+    monkeypatch.setattr(
+        paths_module.os, "fsync", lambda _fd: synced.append(target.exists())
+    )
+
+    service_paths.write_json(target, {"enabled": []})
+
+    assert synced == [False]
+
+
+def test_failed_rotation_keeps_previous_generation(monkeypatch, service_paths):
+    path = service_paths.log_dir / "package-cache.log"
+    previous = path.with_name(f"{path.name}.1")
+    path.write_text("current\n", encoding="utf-8")
+    previous.write_text("previous\n", encoding="utf-8")
+
+    def open_elsewhere(self, target):
+        raise PermissionError("file is open in another process")
+
+    monkeypatch.setattr(type(path), "replace", open_elsewhere)
+
+    assert service_paths.rotate(path, max_bytes=1) is None
+    assert previous.read_text(encoding="utf-8") == "previous\n"
 
 
 def test_file_lock_restricts_lock_file_permissions(tmp_path) -> None:

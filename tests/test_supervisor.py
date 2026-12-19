@@ -330,6 +330,76 @@ def test_supervisor_stops_process_tree(
         supervisor.stop_services([service.name])
 
 
+def _wait_for_unreaped_exit(pid: int) -> None:
+    # psutil reads the status without reaping, so the leader stays a zombie.
+    deadline = time.monotonic() + 5
+    while psutil.Process(pid).status() != psutil.STATUS_ZOMBIE:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_stop_after_unobserved_exit(service_paths, tmp_path):
+    exit_now = tmp_path / "exit"
+    code = (
+        f"import os, time\nwhile not os.path.exists({str(exit_now)!r}): "
+        "time.sleep(0.01)"
+    )
+    service = CondaService(
+        "quick",
+        "Quick",
+        "tests",
+        restart_policy="never",
+        process=ProcessSpec((sys.executable, "-c", code)),
+    )
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    try:
+        supervisor.start_services([service.name])
+        # Exit only now: the status start_services returns polls and reaps.
+        exit_now.touch()
+        _wait_for_unreaped_exit(require_process(supervisor, service.name).process.pid)
+
+        status = supervisor.stop_services([service.name])[0]
+
+        assert status.state == "stopped"
+    finally:
+        supervisor.shutdown()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_exit_during_failed_health_check_still_restarts(service_paths):
+    service = CondaService(
+        "dying",
+        "Dying",
+        "tests",
+        process=ProcessSpec(
+            (sys.executable, "-c", "import time; time.sleep(0.3)"),
+            grace_period_s=1,
+        ),
+        health_check=HealthCheck(
+            type="exec",
+            command=(sys.executable, "-c", "import time; time.sleep(1.5); exit(1)"),
+            start_period_s=0,
+            timeout_s=5,
+        ),
+    )
+    state = StateStore(service_paths)
+    supervisor = ServiceSupervisor(ServiceRegistry([service]), state, service_paths)
+    try:
+        supervisor.start_services([service.name])
+        supervisor.monitor_once()
+
+        assert any(
+            event["type"] == "service.restart_scheduled"
+            and event["data"]["reason"] == "health"
+            for event in state.read_events()
+        )
+    finally:
+        supervisor.shutdown()
+
+
 @pytest.mark.parametrize("operation", ["stop_services", "restart_services"])
 def test_invalid_batch_keeps_service_ready(service_paths, operation):
     registry = ServiceRegistry([_sleeping_service("live")])
@@ -397,7 +467,14 @@ def test_stop_services_continues_after_one_stop_fails(
         supervisor.stop_services()
 
 
-def test_supervisor_reports_endpoint_readiness(service_paths: ServicePaths) -> None:
+def test_supervisor_reports_endpoint_readiness(
+    monkeypatch, service_paths: ServicePaths
+) -> None:
+    # Health checks must reach the local endpoint directly, never via a proxy.
+    for name in ("http_proxy", "HTTP_PROXY"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
     service = _http_service("api")
     state = StateStore(service_paths)
     supervisor = ServiceSupervisor(ServiceRegistry([service]), state, service_paths)
@@ -602,9 +679,14 @@ def test_http_health_status_contract(
         StateStore(service_paths),
         service_paths,
     )
+
+    class Opener:
+        def open(self, *args, **kwargs):
+            return Response()
+
     monkeypatch.setattr(
-        "conda_broker.supervisor.urllib.request.urlopen",
-        lambda *args, **kwargs: Response(),
+        "conda_broker.supervisor.urllib.request.build_opener",
+        lambda *handlers: Opener(),
     )
 
     try:
@@ -1000,6 +1082,51 @@ def test_supervisor_starts_dependencies(service_paths: ServicePaths) -> None:
         assert supervisor.is_running("app") is True
     finally:
         supervisor.stop_services(["app", "dependency"])
+
+
+def _crash(supervisor: ServiceSupervisor, name: str) -> None:
+    process = require_process(supervisor, name).process
+    process.kill()
+    process.wait()
+    supervisor.monitor_once()
+    assert supervisor.status_many([name])[0].state == "backing-off"
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+def test_context_owner_stops_its_service_after_a_crash(service_paths, restarted):
+    service = _sleeping_service("owned")
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    try:
+        statuses, _, _ = supervisor.start_services_with_ownership([service.name])
+        _crash(supervisor, service.name)
+        if restarted:
+            supervisor.start_due_restarts(time.monotonic() + 60)
+            assert supervisor.is_running(service.name)
+
+        supervisor.stop_services([service.name], started_at=statuses[0].started_at)
+
+        assert supervisor.status_many([service.name])[0].state == "stopped"
+    finally:
+        supervisor.shutdown()
+
+
+def test_context_does_not_claim_backing_off_services(service_paths):
+    registry = ServiceRegistry(
+        [_sleeping_service("db"), _sleeping_service("app", dependencies=("db",))]
+    )
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        supervisor.start_services(["db"])
+        _crash(supervisor, "db")
+
+        _, started, dependencies = supervisor.start_services_with_ownership(["app"])
+
+        assert started == ["app"]
+        assert dependencies == {}
+    finally:
+        supervisor.shutdown()
 
 
 def test_supervisor_rejects_unavailable_runtime(

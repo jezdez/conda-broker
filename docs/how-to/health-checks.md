@@ -57,7 +57,8 @@ HealthCheck(type="http", url="http://127.0.0.1:8765/health")
 ```
 
 HTTP status codes from 200 through 399 are healthy. Client and server error
-responses are unhealthy.
+responses are unhealthy. HTTP checks connect directly and ignore proxy
+settings such as `HTTP_PROXY`.
 
 Endpoint-bound HTTP checks use the resolved endpoint URL:
 
