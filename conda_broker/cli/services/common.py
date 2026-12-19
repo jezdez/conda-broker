@@ -36,12 +36,15 @@ class BrokerConsole:
         self.console.print(
             json.dumps(payload, sort_keys=True),
             markup=False,
+            emoji=False,
             highlight=False,
             soft_wrap=True,
         )
 
     def line(self, line: object) -> None:
-        self.console.print(str(line), markup=False, highlight=False)
+        self.console.print(
+            str(line), markup=False, highlight=False, emoji=False, soft_wrap=True
+        )
 
     def error(self, message: object) -> None:
         self.console.print(f"[bold red]conda-broker:[/bold red] {escape(str(message))}")
@@ -52,9 +55,7 @@ class BrokerConsole:
         service = event.get("service")
         service_text = f" {service}" if service else ""
         message = event.get("message") or ""
-        self.console.print(
-            escape(f"{timestamp} {event_type}{service_text} {message}".rstrip())
-        )
+        self.line(f"{timestamp} {event_type}{service_text} {message}".rstrip())
 
     def human(self, payload: dict[str, Any]) -> None:
         broker = payload.get("broker")

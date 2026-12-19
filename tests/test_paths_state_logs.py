@@ -303,6 +303,23 @@ def test_log_writer_appends_when_rotation_fails(
     assert path.read_bytes() == b"full output"
 
 
+def test_log_follow_replaces_invalid_utf8(service_paths, monkeypatch):
+    logs = LogManager(service_paths)
+    path = logs.path_for("example")
+
+    def append(_):
+        with path.open("ab") as stream:
+            stream.write(b"bad \xff\n")
+
+    monkeypatch.setattr(logs_module.time, "sleep", append)
+    follower = logs.follow("example")
+    try:
+        assert next(follower) == "bad \ufffd"
+        assert logs.read_lines("example") == ["bad \ufffd"]
+    finally:
+        follower.close()
+
+
 def test_log_follow_reopens_after_rotation(
     service_paths: ServicePaths,
     monkeypatch: pytest.MonkeyPatch,

@@ -14,6 +14,19 @@ from conda_broker.cli.services.common import BrokerConsole
 from conda_broker.models import ServiceStatus
 
 
+def test_console_preserves_service_text():
+    stream = StringIO()
+    output = BrokerConsole(Console(file=stream, width=15))
+    message = "[red] literal :smile: text"
+    output.json_line({"message": message})
+    output.line(message)
+    output.event({"timestamp": "now", "type": "log", "message": message})
+    record, line, event = stream.getvalue().splitlines()
+    assert json.loads(record)["message"] == message
+    assert line == message
+    assert event == f"now log {message}"
+
+
 def test_status_accepts_top_level_json() -> None:
     parser = generate_broker_parser()
     args = parser.parse_args(["--json", "status"])
