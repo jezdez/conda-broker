@@ -146,6 +146,8 @@ def test_wait_parser_args() -> None:
         ["events", "--lines", "-1"],
         ["wait", "example", "--timeout", "nan"],
         ["dev", "run", "example", "--duration", "inf"],
+        ["wait", "example", "--timeout", "1e10"],
+        ["logs", "example", "--lines", "10000000"],
     ],
 )
 def test_parser_rejects_non_positive_numeric_options(argv: list[str]) -> None:
@@ -379,6 +381,90 @@ def test_stop_is_idempotent_when_broker_is_not_running(
     assert json.loads(capsys.readouterr().out) == {
         "broker": {"running": False, "stopping": False}
     }
+
+
+def test_bare_stop_reports_broker_and_uses_timeout(
+    monkeypatch,
+    service_paths,
+    capsys,
+) -> None:
+    parser = generate_broker_parser()
+    args = parser.parse_args(
+        [
+            "stop",
+            "--timeout",
+            "12",
+            "--json",
+            "--runtime-dir",
+            str(service_paths.runtime_dir),
+            "--log-dir",
+            str(service_paths.log_dir),
+        ]
+    )
+    timeouts: list[float] = []
+
+    def stop(self: Broker, *, timeout_s: float = 5.0, instance_id=None) -> dict:
+        timeouts.append(timeout_s)
+        return {"stopping": True}
+
+    monkeypatch.setattr(Broker, "running", lambda self: True)
+    monkeypatch.setattr(Broker, "stop", stop)
+
+    assert execute_broker(args, parser=parser) == 0
+
+    assert timeouts == [12.0]
+    assert json.loads(capsys.readouterr().out) == {
+        "broker": {"running": False, "stopping": True}
+    }
+
+
+def test_human_broker_only_output_has_no_raw_dict(capsys) -> None:
+    args = generate_broker_parser().parse_args(["stop"])
+
+    BrokerConsole().emit(args, {"broker": {"running": False, "stopping": False}})
+
+    output = capsys.readouterr().out
+    assert "conda-broker" in output
+    assert "{" not in output
+
+
+def test_json_output_escapes_non_ascii() -> None:
+    stream = StringIO()
+    value = "caf\u00e9 \u2713 [red] :smile:"
+
+    BrokerConsole(Console(file=stream, width=15)).json({"line": value})
+
+    assert stream.getvalue().isascii()
+    assert json.loads(stream.getvalue()) == {"line": value}
+
+
+def test_follow_interrupt_exits_without_traceback(
+    monkeypatch,
+    service_paths,
+) -> None:
+    from conda_broker.state import StateStore
+
+    def interrupted(self, *, limit=None):
+        raise KeyboardInterrupt
+        yield
+
+    monkeypatch.setattr(StateStore, "follow_events", interrupted)
+    args = generate_broker_parser().parse_args(
+        [
+            "--runtime-dir",
+            str(service_paths.runtime_dir),
+            "--log-dir",
+            str(service_paths.log_dir),
+            "events",
+            "--follow",
+        ]
+    )
+
+    try:
+        result = execute_broker(args)
+    except KeyboardInterrupt:
+        pytest.fail("KeyboardInterrupt escaped the CLI")
+    assert result == 130
 
 
 def test_cli_renders_filesystem_errors_without_traceback(

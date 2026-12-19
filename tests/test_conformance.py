@@ -27,14 +27,14 @@ def _sleeping_service(name: str, *, restart_policy: str = "on-failure") -> Conda
     )
 
 
-def _http_service(name: str) -> CondaService:
+def _http_service(name: str, *, status: int = 200) -> CondaService:
     code = (
         "import http.server\n"
         "import os\n"
         "port = int(os.environ['PORT'])\n"
         "class Handler(http.server.BaseHTTPRequestHandler):\n"
         "    def do_GET(self):\n"
-        "        self.send_response(200)\n"
+        f"        self.send_response({status})\n"
         "        self.end_headers()\n"
         "        self.wfile.write(b'ok')\n"
         "    def log_message(self, *args):\n"
@@ -136,6 +136,25 @@ def test_run_service_checks_declared_endpoints() -> None:
         check.name == "endpoint.reachable" and check.status == "pass"
         for check in result.checks
     )
+
+
+def test_http_endpoint_answering_401_is_reachable() -> None:
+    from dataclasses import replace
+
+    service = replace(
+        _http_service("locked", status=401),
+        health_check=HealthCheck(
+            type="tcp", endpoint="default", interval_s=0.05, timeout_s=1
+        ),
+    )
+
+    result = ConformanceSuite(ServiceRegistry([service])).run(
+        "locked", duration_s=0.1, timeout_s=3
+    )
+
+    assert [c.status for c in result.checks if c.name == "endpoint.reachable"] == [
+        "pass"
+    ]
 
 
 def test_report_fails_when_process_exits_during_observation():

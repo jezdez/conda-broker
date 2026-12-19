@@ -4,16 +4,12 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import Broker
-from .cli.main import BrokerCLI
-from .cli.services.common import BrokerConsole
+from .cli.main import BrokerCLI, positive_float, positive_int
 from .exceptions import CondaBrokerError
 from .models import ServiceName
-from .paths import ServicePaths
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -21,6 +17,9 @@ if TYPE_CHECKING:
 
     from conda.plugins.types import CondaSubcommand
     from rich.console import Console
+
+    from .api import Broker
+    from .cli.services.common import BrokerConsole
 
 
 _ACTION_ATTR = "_conda_broker_plugin_action"
@@ -125,7 +124,7 @@ class BrokerServiceCommands:
             parser.add_argument("services", nargs="*", type=self.service_argument)
             parser.add_argument(
                 "--timeout",
-                type=self.positive_float,
+                type=positive_float,
                 default=5.0,
                 help="Seconds to wait for broker startup.",
             )
@@ -143,7 +142,7 @@ class BrokerServiceCommands:
             parser.add_argument("services", nargs="*", type=self.service_argument)
             parser.add_argument(
                 "--timeout",
-                type=self.positive_float,
+                type=positive_float,
                 default=5.0,
                 help="Seconds to wait for broker startup.",
             )
@@ -178,7 +177,7 @@ class BrokerServiceCommands:
             parser.add_argument("service", nargs="?", type=self.service_argument)
             parser.add_argument(
                 "--timeout",
-                type=self.positive_float,
+                type=positive_float,
                 default=30.0,
                 help="Seconds to wait for service readiness.",
             )
@@ -194,7 +193,7 @@ class BrokerServiceCommands:
             parser = subcommands.add_parser("logs", help="Show broker service logs.")
             self.add_common_options(parser)
             parser.add_argument("service", nargs="?", type=self.service_argument)
-            parser.add_argument("--lines", type=self.positive_int, default=50)
+            parser.add_argument("--lines", type=positive_int, default=50)
             parser.add_argument("--previous", action="store_true", default=False)
             parser.add_argument("--follow", "-f", action="store_true", default=False)
             self.set_action(parser, "logs")
@@ -249,20 +248,6 @@ class BrokerServiceCommands:
     def set_action(self, parser: argparse.ArgumentParser, action: str) -> None:
         parser.set_defaults(**{_ACTION_ATTR: action, "handler": self.execute})
 
-    @staticmethod
-    def positive_int(value: str) -> int:
-        parsed = int(value)
-        if parsed < 1:
-            raise argparse.ArgumentTypeError("must be at least 1")
-        return parsed
-
-    @staticmethod
-    def positive_float(value: str) -> float:
-        parsed = float(value)
-        if not isfinite(parsed) or parsed <= 0:
-            raise argparse.ArgumentTypeError("must be finite and greater than 0")
-        return parsed
-
     def execute(
         self,
         args: argparse.Namespace,
@@ -270,6 +255,8 @@ class BrokerServiceCommands:
         console: Console | None = None,
     ) -> int:
         """Execute a scoped broker service command."""
+        from .cli.services.common import BrokerConsole
+
         args.json = getattr(args, "json", False)
         return _BrokerServiceCommand(self, args, BrokerConsole(console)).execute()
 
@@ -284,6 +271,9 @@ class _BrokerServiceCommand:
 
     @property
     def broker(self) -> Broker:
+        from .api import Broker
+        from .paths import ServicePaths
+
         return Broker.current(
             ServicePaths.resolve(self.args.runtime_dir, self.args.log_dir)
         )
@@ -328,9 +318,14 @@ class _BrokerServiceCommand:
 
     def stop(self) -> int:
         services = self.selected_services()
-        if self.broker.running():
-            payload = self.broker.stop_services(services).to_dict()
-        else:
+        payload = self.status_payload(services)
+        known = [
+            row["name"]
+            for row in payload["services"]
+            if row["state"] != "unknown-service"
+        ]
+        if known and self.broker.running():
+            self.broker.stop_services(known)
             payload = self.status_payload(services)
         self.output.emit(self.args, payload)
         return 0

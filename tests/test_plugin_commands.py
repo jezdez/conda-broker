@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
+import sys
 
 import pytest
 
-from conda_broker import Broker, StatusSnapshot
+from conda_broker import Broker, BrokerState, StatusSnapshot
 from conda_broker.models import ServiceStatus
 from conda_broker.plugin_commands import BrokerServiceCommands
 
@@ -43,7 +45,7 @@ def test_plugin_service_commands_configure_parser() -> None:
         parser.parse_args(["start"])
 
 
-@pytest.mark.parametrize("value", ["nan", "inf"])
+@pytest.mark.parametrize("value", ["nan", "inf", "1e10"])
 def test_plugin_timeout_must_be_finite(value):
     parser = argparse.ArgumentParser()
     BrokerServiceCommands(("example",)).configure_parser(parser)
@@ -164,6 +166,64 @@ def test_plugin_service_status_filters_to_plugin_services(
 
     payload = json.loads(capsys.readouterr().out)
     assert [service["name"] for service in payload["services"]] == ["plugin.api"]
+
+
+def test_plugin_stop_skips_unregistered_services(monkeypatch, capsys) -> None:
+    from conda_broker.exceptions import UnknownServiceError
+
+    commands = BrokerServiceCommands(("plugin.api", "plugin.gone"))
+    parser = argparse.ArgumentParser(prog="conda my-plugin")
+    commands.configure_parser(parser)
+    args = parser.parse_args(["services", "stop", "--json"])
+    stopped: list[str] = []
+
+    def status(self: Broker, service: str | None = None) -> StatusSnapshot:
+        row = ServiceStatus(
+            name="plugin.api",
+            summary="Plugin API",
+            source="plugin",
+            runtime="process",
+            enabled=False,
+            state="stopped" if stopped else "ready",
+            running=not stopped,
+        )
+        return StatusSnapshot(broker=BrokerState(running=True), services=(row,))
+
+    def stop_services(self: Broker, services, *, started_at=None) -> StatusSnapshot:
+        unknown = sorted(set(services) - {"plugin.api"})
+        if unknown:
+            raise UnknownServiceError(f"Unknown service: {unknown[0]}")
+        stopped.extend(services)
+        return StatusSnapshot()
+
+    monkeypatch.setattr(Broker, "running", lambda self: True)
+    monkeypatch.setattr(Broker, "status", status)
+    monkeypatch.setattr(Broker, "stop_services", stop_services)
+
+    assert commands.execute(args) == 0
+
+    assert stopped == ["plugin.api"]
+    rows = json.loads(capsys.readouterr().out)["services"]
+    assert {row["name"]: row["state"] for row in rows} == {
+        "plugin.api": "stopped",
+        "plugin.gone": "unknown-service",
+    }
+
+
+def test_plugin_parser_does_not_import_broker_runtime() -> None:
+    code = (
+        "import argparse, sys\n"
+        "from conda_broker.plugin_commands import BrokerServiceCommands\n"
+        "BrokerServiceCommands(('example',)).configure_parser("
+        "argparse.ArgumentParser())\n"
+        "print(sorted(m for m in ('conda_broker.api', 'rich') if m in sys.modules))\n"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+
+    assert result.stdout.strip() == "[]"
 
 
 def test_plugin_service_start_defaults_to_all_plugin_services(

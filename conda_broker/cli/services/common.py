@@ -27,19 +27,10 @@ class BrokerConsole:
             self.human(payload)
 
     def json(self, payload: object) -> None:
-        self.console.print_json(
-            json.dumps(payload, sort_keys=True),
-            highlight=False,
-        )
+        self.line(json.dumps(payload, sort_keys=True, indent=2))
 
     def json_line(self, payload: object) -> None:
-        self.console.print(
-            json.dumps(payload, sort_keys=True),
-            markup=False,
-            emoji=False,
-            highlight=False,
-            soft_wrap=True,
-        )
+        self.line(json.dumps(payload, sort_keys=True))
 
     def line(self, line: object) -> None:
         self.console.print(
@@ -81,6 +72,8 @@ class BrokerConsole:
 
         if isinstance(broker, dict):
             self.broker(broker)
+            if payload.keys() == {"broker"}:
+                return
 
         enabled = payload.get("enabled")
         if isinstance(enabled, list):
