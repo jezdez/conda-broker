@@ -36,6 +36,7 @@ class ServerInfo:
     token: str
     pid: int
     instance_id: str = ""
+    max_grace_period_s: float = 5.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -44,6 +45,7 @@ class ServerInfo:
             "token": self.token,
             "pid": self.pid,
             "instance_id": self.instance_id,
+            "max_grace_period_s": self.max_grace_period_s,
         }
 
     @classmethod
@@ -73,6 +75,7 @@ class ServerInfo:
             token=str(data["token"]),
             pid=int(data["pid"]),
             instance_id=str(data.get("instance_id", "")),
+            max_grace_period_s=float(data.get("max_grace_period_s", 5.0)),
         )
 
     def write(self, paths: ServicePaths) -> None:
@@ -111,8 +114,19 @@ class IpcClient:
                 timeout=timeout,
             ) as connection:
                 connection.sendall(payload)
+                if method in {"stop_services", "restart_services"}:
+                    # Stops run in sequence. Allow for forced exit and log drain too.
+                    count = len(request["params"].get("services") or ())
+                    connection.settimeout(
+                        timeout + count * (info.max_grace_period_s + 7)
+                    )
                 with connection.makefile("r", encoding="utf-8") as stream:
-                    line = stream.readline(MAX_MESSAGE_BYTES + 1)
+                    try:
+                        line = stream.readline(MAX_MESSAGE_BYTES + 1)
+                    except TimeoutError as exc:
+                        raise IpcError(
+                            f"Timed out waiting for {method} response"
+                        ) from exc
                     if len(line) > MAX_MESSAGE_BYTES:
                         raise IpcError("IPC response is too large")
                     response = json.loads(line)
