@@ -452,11 +452,6 @@ class Broker:
 
     def events(self, *, limit: int | None = None) -> dict[str, Any]:
         """Read broker and service events without starting the broker."""
-        if self.running():
-            try:
-                return self.ipc.call("events", {"limit": limit})
-            except BrokerNotRunningError:
-                pass
         return {"events": StateStore(self.paths).read_events(limit=limit)}
 
     def emit_event(

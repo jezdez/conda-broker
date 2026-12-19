@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections import deque
+from os.path import samestat
 from typing import TYPE_CHECKING
 
 from .models import ServiceEvent
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from pathlib import Path
     from typing import Any
 
@@ -118,6 +120,30 @@ class StateStore:
                     limit=limit,
                 )
 
+    def follow_events(self, *, limit: int | None = None) -> Iterator[dict[str, Any]]:
+        """Yield the initial history, then every new record still on disk."""
+        previous, current = self._event_paths()
+        cursor = None
+        while True:
+            with self._lock, self.paths.lock(self.paths.state_lock_file):
+                active = current.stat() if current.exists() else None
+                paths = [previous, current]
+                offset = 0
+                if cursor is not None:
+                    if active is not None and samestat(cursor, active):
+                        paths = [current]
+                        if active.st_size >= cursor.st_size:
+                            offset = cursor.st_size
+                    elif previous.exists() and samestat(cursor, previous.stat()):
+                        offset = cursor.st_size
+                rows = self._read_events_unlocked(paths, limit=limit, offset=offset)
+                cursor = active
+                limit = None
+            if rows:
+                yield from rows
+            else:
+                time.sleep(0.25)
+
     def _read_enabled(self) -> set[str]:
         path = self.paths.enabled_file
         if not path.exists():
@@ -156,6 +182,7 @@ class StateStore:
     def _read_events_unlocked(
         paths: Iterable[Path],
         *,
+        offset: int = 0,
         limit: int | None = None,
     ) -> list[dict[str, Any]]:
         if limit is not None and limit <= 0:
@@ -165,6 +192,8 @@ class StateStore:
             if not path.exists():
                 continue
             with path.open(encoding="utf-8") as stream:
+                stream.seek(offset)
+                offset = 0
                 for line in stream:
                     try:
                         row = json.loads(line)
