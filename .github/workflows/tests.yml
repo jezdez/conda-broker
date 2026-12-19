@@ -9,6 +9,7 @@ on:
       - "conda_broker/**"
       - "pixi.lock"
       - "pyproject.toml"
+      - "recipe/**"
       - "tests/**"
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - "conda_broker/**"
       - "pixi.lock"
       - "pyproject.toml"
+      - "recipe/**"
       - "tests/**"
   workflow_dispatch:
 
@@ -43,6 +45,21 @@ jobs:
         run: pixi run -e dev format-check
       - name: Type check
         run: pixi run -e dev typecheck
+
+  package:
+    name: Conda package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          environments: build
+      - name: Build and test the conda package
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: 0.0.0
+        run: pixi run -e build package
 
   tests:
     name: ${{ matrix.os }}, Python 3.${{ matrix.python-minor }}

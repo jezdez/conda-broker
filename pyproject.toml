@@ -125,6 +125,12 @@ python = "3.14.*"
 [tool.pixi.feature.py315.dependencies]
 python = "3.15.*"
 
+[tool.pixi.feature.build.dependencies]
+rattler-build = ">=0.81"
+
+[tool.pixi.feature.build.tasks]
+package = { cmd = "rattler-build build --recipe recipe --output-dir dist --channel conda-forge", description = "Build and test the conda package" }
+
 [tool.pixi.feature.docs.dependencies]
 sphinx = ">=7.0"
 conda-sphinx-theme = ">=0.2"
@@ -145,6 +151,7 @@ test-py313 = {features = ["test", "py313"], solve-group = "test-py313"}
 test-py314 = {features = ["test", "py314"], solve-group = "test-py314"}
 test-py315 = {features = ["test", "py315"], solve-group = "test-py315"}
 docs = {features = ["docs"], solve-group = "default"}
+build = {features = ["build"], no-default-feature = true}
 
 [tool.pixi.tasks]
 lint = { cmd = "ruff check conda_broker tests demos/check.py demos/record.py", description = "Check code style" }
