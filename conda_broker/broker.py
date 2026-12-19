@@ -310,16 +310,6 @@ class BrokerServer:
             timeout_s = float(params.get("timeout_s", 30.0))
             status = self.supervisor.wait_until_ready(service, timeout_s=timeout_s)
             return {"services": [status.to_dict()]}
-        if method == "endpoint":
-            service = str(params.get("service", ""))
-            endpoint = str(params.get("endpoint", "default"))
-            status = self.supervisor.status_many([service])[0]
-            selected = status.endpoint(endpoint)
-            return {
-                "service": service,
-                "endpoint": selected.to_dict() if selected else None,
-                "endpoints": status.endpoints,
-            }
         if method == "list_services":
             return {
                 "services": [service.to_dict() for service in self.registry.all()],
@@ -366,7 +356,7 @@ class BrokerServer:
             statuses = self.supervisor.restart_services(names)
             return {"services": [status.to_dict() for status in statuses]}
         if method == "set_enabled":
-            services = rpc.service_names() or []
+            services = rpc.service_names()
             for service in services:
                 self.registry.get(service)
             enabled = bool(params.get("enabled"))
@@ -378,6 +368,7 @@ class BrokerServer:
                 )
             return {"enabled": sorted(self.state.enabled_services())}
         if method == "events":
+            # Current clients read the journal directly; 0.1.x clients call this.
             return {"events": self.state.read_events(limit=params.get("limit"))}
         if method == "emit_event":
             event = self.state.emit(
