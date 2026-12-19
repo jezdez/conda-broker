@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python 3.15 support, tested in CI on Linux, macOS and Windows.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
