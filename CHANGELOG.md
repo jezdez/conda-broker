@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enabled once more; run `cb disable` again to turn it off.
 - `cb logs` with a misspelled service name reports "Unknown service" and
   exits with status 1. It used to print nothing and exit 0.
+- Error messages no longer repeat the name, as in "conda-broker:
+  conda-broker broker is not running".
 
 ## [0.2.0] - 2026-12-19
 

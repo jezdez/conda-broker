@@ -54,7 +54,7 @@ class ServerInfo:
     @classmethod
     def read(cls, path: Path) -> ServerInfo:
         if not path.exists():
-            raise BrokerNotRunningError("conda-broker broker is not running")
+            raise BrokerNotRunningError("The broker is not running")
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise BrokerNotRunningError("Invalid broker metadata")
@@ -65,12 +65,12 @@ class ServerInfo:
             loopback = False
         if not loopback:
             raise BrokerNotRunningError(
-                "conda-broker broker server file does not point to localhost"
+                "The broker server file does not point to localhost"
             )
         port = int(data["port"])
         if not 0 < port <= 65535:
             raise BrokerNotRunningError(
-                "conda-broker broker server file contains an invalid port"
+                "The broker server file contains an invalid port"
             )
         return cls(
             host=host,
@@ -116,7 +116,7 @@ class IpcClient:
         try:
             return ServerInfo.read(self.server_file)
         except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
-            raise BrokerNotRunningError("conda-broker broker is not reachable") from exc
+            raise BrokerNotRunningError("The broker is not reachable") from exc
 
     def call(
         self,
@@ -160,14 +160,14 @@ class IpcClient:
                         raise IpcError("IPC response is too large")
                     response = json.loads(line)
         except OSError as exc:
-            raise BrokerNotRunningError("conda-broker broker is not reachable") from exc
+            raise BrokerNotRunningError("The broker is not reachable") from exc
         except (json.JSONDecodeError, UnicodeError) as exc:
-            raise IpcError("conda-broker broker returned invalid JSON") from exc
+            raise IpcError("The broker returned invalid JSON") from exc
 
         if not isinstance(response, dict):
-            raise IpcError("conda-broker broker returned an invalid response")
+            raise IpcError("The broker returned an invalid response")
         if not info.matches(response):
-            raise BrokerNotRunningError("conda-broker broker is not reachable")
+            raise BrokerNotRunningError("The broker is not reachable")
         if response.get("ok"):
             result = response.get("result", {})
             return result if isinstance(result, dict) else {"result": result}

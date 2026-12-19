@@ -228,7 +228,7 @@ class Broker:
                     return BrokerState(running=True, started=False)
                 if time.monotonic() >= deadline:
                     raise BrokerNotRunningError(
-                        "Timed out waiting for conda-broker broker"
+                        "Timed out waiting for the broker"
                     ) from None
                 time.sleep(0.1)
 
@@ -244,9 +244,7 @@ class Broker:
                 if self.running():
                     return BrokerState(running=True, started=False)
                 if time.monotonic() >= deadline:
-                    raise BrokerNotRunningError(
-                        "Timed out waiting for conda-broker broker"
-                    )
+                    raise BrokerNotRunningError("Timed out waiting for the broker")
                 time.sleep(0.1)
 
             python, env = self._interpreter()
@@ -300,7 +298,7 @@ class Broker:
                         "Broker exited before startup completed"
                     )
                 time.sleep(0.1)
-            raise BrokerNotRunningError("Timed out waiting for conda-broker broker")
+            raise BrokerNotRunningError("Timed out waiting for the broker")
         except BaseException:
             if process is not None:
                 self._stop_launch(process, launch_id)
@@ -364,7 +362,7 @@ class Broker:
             if not self.running() and self.paths.lock_available(self.paths.lock_file):
                 return result
             time.sleep(0.1)
-        raise BrokerNotRunningError("Timed out waiting for conda-broker broker to stop")
+        raise BrokerNotRunningError("Timed out waiting for the broker to stop")
 
     def restart(self, *, timeout_s: float = 5.0) -> BrokerState:
         """Restart the broker process."""
