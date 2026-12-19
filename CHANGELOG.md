@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later, left those services disabled. Because 0.2.0 did not record which
   defaults it applied, a default service you disabled under 0.2.0 is
   enabled once more; run `cb disable` again to turn it off.
+- `cb logs` with a misspelled service name reports "Unknown service" and
+  exits with status 1. It used to print nothing and exit 0.
 
 ## [0.2.0] - 2026-12-19
 
