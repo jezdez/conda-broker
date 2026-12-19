@@ -40,7 +40,6 @@ def _record(name: str, provider_path: Path) -> None:
             **os.environ,
             "CONDA_BROKER_RUNTIME_DIR": str(root / "runtime"),
             "CONDA_BROKER_LOG_DIR": str(root / "logs"),
-            "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPATH": (
                 str(provider_path)
                 if not pythonpath
