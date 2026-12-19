@@ -67,6 +67,9 @@ class BrokerCLI:
             default=path_default,
             help="Override the conda-broker log directory.",
         )
+        self.add_json_option(parser)
+
+    def add_json_option(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
             "--json",
             action="store_true",
@@ -195,18 +198,18 @@ class BrokerCLI:
             "dev",
             help="Validate and exercise provider service definitions.",
         )
-        self.add_common_options(dev_parser, suppress_defaults=True)
+        self.add_json_option(dev_parser)
         dev_sub = dev_parser.add_subparsers(dest="devcmd", required=True)
 
         dev_validate = dev_sub.add_parser("validate", help="Validate one service spec.")
-        self.add_common_options(dev_validate, suppress_defaults=True)
+        self.add_json_option(dev_validate)
         dev_validate.add_argument("service")
 
         dev_run = dev_sub.add_parser(
             "run",
             help="Run one service in an isolated workspace.",
         )
-        self.add_common_options(dev_run, suppress_defaults=True)
+        self.add_json_option(dev_run)
         dev_run.add_argument("service")
         dev_run.add_argument(
             "--duration",
@@ -228,7 +231,7 @@ class BrokerCLI:
         )
 
         dev_test = dev_sub.add_parser("test", help="Run a conformance scenario.")
-        self.add_common_options(dev_test, suppress_defaults=True)
+        self.add_json_option(dev_test)
         dev_test.add_argument("service")
         dev_test.add_argument(
             "--scenario",
@@ -252,7 +255,7 @@ class BrokerCLI:
         dev_report = dev_sub.add_parser(
             "report", help="Run the full conformance report."
         )
-        self.add_common_options(dev_report, suppress_defaults=True)
+        self.add_json_option(dev_report)
         dev_report.add_argument("service")
         dev_report.add_argument(
             "--timeout",
@@ -282,9 +285,13 @@ class BrokerCLI:
             from ..paths import ServicePaths
 
             prefix = getattr(args, "prefix", None)
-            if args.subcmd == "dev" and prefix is not None:
+            if args.subcmd == "dev" and (
+                prefix is not None or args.runtime_dir or args.log_dir
+            ):
                 raise CondaBrokerError(
-                    "Run dev with the selected installation's cb command."
+                    "cb dev runs in its own temporary workspace and takes no "
+                    "--prefix, --runtime-dir or --log-dir. To use another "
+                    "installation, run its own cb dev."
                 )
             args.broker = Broker.current(
                 ServicePaths.resolve(args.runtime_dir, args.log_dir), prefix=prefix
