@@ -199,14 +199,17 @@ class BrokerLease:
 class BrokerServer:
     """Owns the service registry, supervisor, and JSON-RPC server."""
 
-    def __init__(self, paths: ServicePaths) -> None:
+    def __init__(self, paths: ServicePaths, *, launch_id: str = "") -> None:
         self.paths = paths
         self.registry = ServiceRegistry.discover()
         self.state = StateStore(paths)
         for error in self.registry.provider_errors:
             self.state.emit("provider.failed", data=error)
         self.state.seed_enabled_defaults(self.registry.enabled_defaults())
+        # The instance ID proves replies come from this broker, so it stays in
+        # private files. The launch ID only tells a client that it started us.
         self.instance_id = uuid.uuid4().hex
+        self.launch_id = launch_id
         self.supervisor = ServiceSupervisor(
             self.registry,
             self.state,
@@ -226,7 +229,11 @@ class BrokerServer:
             try:
                 self.paths.write_json(
                     self.paths.pid_file,
-                    {"pid": os.getpid(), "instance_id": self.instance_id},
+                    {
+                        "pid": os.getpid(),
+                        "instance_id": self.instance_id,
+                        "launch_id": self.launch_id,
+                    },
                 )
                 self.supervisor.reconcile_stale_processes()
                 with _RpcServer((HOST, 0), _RpcHandler) as server:
@@ -245,6 +252,7 @@ class BrokerServer:
                         token=self.token,
                         pid=os.getpid(),
                         instance_id=self.instance_id,
+                        launch_id=self.launch_id,
                         max_grace_period_s=max(
                             (
                                 s.process.grace_period_s
@@ -380,7 +388,10 @@ class BrokerServer:
             )
             return {"event": event.to_dict()}
         if method == "shutdown":
-            if params.get("instance_id") not in (None, self.instance_id):
+            # 0.2.0 clients guard shutdown with the instance ID.
+            if params.get("instance_id") not in (None, self.instance_id) or params.get(
+                "launch_id"
+            ) not in (None, self.launch_id):
                 return {"stopping": False}
             # Clients wait longer for each service the shutdown still stops.
             running = sum(status.running for status in self.supervisor.status_many())
@@ -400,7 +411,9 @@ def main(args: list[str] | None = None) -> int:
     parser.add_argument("--log-dir", type=Path, default=None)
     parsed = parser.parse_args(args)
     paths = ServicePaths.resolve(parsed.runtime_dir, parsed.log_dir)
-    return BrokerServer(paths).run()
+    # Services must not inherit the launch ID.
+    launch_id = os.environ.pop("CONDA_BROKER_LAUNCH_ID", "")
+    return BrokerServer(paths, launch_id=launch_id).run()
 
 
 if __name__ == "__main__":

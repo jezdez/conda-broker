@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   broker port.
 - A client that sends its request slowly is cut off after five seconds
   instead of holding a broker thread for as long as it likes.
+- A broker started through a launcher, such as a Windows venv's `python.exe`,
+  now counts as started by the client that launched it. `Broker.started()`
+  and `Service.started()` stop it on exit, and a failed start stops the
+  broker as well as the launcher.
 
 ## [0.2.0] - 2026-12-19
 
