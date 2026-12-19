@@ -91,36 +91,14 @@ class ServerInfo:
         Another process can listen on a dead broker's port, so a reply must
         carry the instance ID that the broker wrote next to its token.
         """
-        if "instance_id" in response:
-            supplied = response["instance_id"]
-            return (
-                isinstance(supplied, str)
-                and bool(supplied and self.instance_id)
-                and secrets.compare_digest(
-                    supplied.encode("utf-8"), self.instance_id.encode("utf-8")
-                )
+        supplied = response.get("instance_id")
+        return (
+            isinstance(supplied, str)
+            and bool(supplied and self.instance_id)
+            and secrets.compare_digest(
+                supplied.encode("utf-8"), self.instance_id.encode("utf-8")
             )
-        # 0.1.x brokers send no ID. Trust the reply only if the process in the
-        # server file runs as this user and listens on the port we reached.
-        import psutil
-
-        try:
-            process = psutil.Process(self.pid)
-            if process.status() == psutil.STATUS_ZOMBIE:
-                return False
-            if process.username() != psutil.Process().username():
-                return False
-            # psutil < 6 names this method connections().
-            connections = getattr(process, "net_connections", None)
-            connections = connections or process.connections
-            return any(
-                connection.status == psutil.CONN_LISTEN
-                and connection.laddr
-                and connection.laddr.port == self.port
-                for connection in connections(kind="tcp")
-            )
-        except psutil.Error:
-            return False
+        )
 
     def stop_allowance(self, count: int) -> float:
         """Return extra seconds for stopping ``count`` services in sequence."""

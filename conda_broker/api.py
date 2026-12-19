@@ -222,8 +222,7 @@ class Broker:
 
         # Ownership follows this nonce, not the PID: a launcher such as a
         # Windows venv's python.exe runs the broker as its child. It is not
-        # secret, and it goes in the environment because 0.1.x brokers exit
-        # on unknown command-line flags.
+        # secret.
         launch_id = uuid.uuid4().hex
         process = None
         try:
@@ -240,7 +239,6 @@ class Broker:
 
             python, env = self._interpreter()
             env.pop("CONDA_BROKER_SERVICE_TOKEN", None)
-            env["CONDA_BROKER_LAUNCH_ID"] = launch_id
             creationflags = 0
             if os.name == "nt":
                 creationflags = getattr(
@@ -259,6 +257,8 @@ class Broker:
                         str(self.paths.runtime_dir),
                         "--log-dir",
                         str(self.paths.log_dir),
+                        "--launch-id",
+                        launch_id,
                     ],
                     env=env,
                     # `-m` puts the working directory on sys.path; use a private one.
@@ -279,12 +279,7 @@ class Broker:
                         continue
                     return BrokerState(
                         running=True,
-                        # A 0.1.x broker records no launch ID.
-                        started=(
-                            owner.launch_id == launch_id
-                            if owner.launch_id
-                            else owner.pid == process.pid
-                        ),
+                        started=owner.launch_id == launch_id,
                         instance_id=owner.instance_id,
                         launch_id=launch_id,
                     )

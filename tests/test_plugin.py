@@ -52,8 +52,7 @@ def test_conda_settings_registration() -> None:
 
 
 @pytest.mark.parametrize("command", [("conda", "broker"), ("conda_broker",)])
-@pytest.mark.parametrize("alias", ["", "conda_"])
-def test_installed_commands_honor_plugin_paths(tmp_path, monkeypatch, command, alias):
+def test_installed_commands_honor_plugin_paths(tmp_path, monkeypatch, command):
     import json
     import subprocess
     import sys
@@ -61,8 +60,7 @@ def test_installed_commands_honor_plugin_paths(tmp_path, monkeypatch, command, a
     pytest.importorskip("conda")
     config = tmp_path / "condarc"
     config.write_text(
-        f"plugins:\n  {alias}broker_runtime_dir: runtime\n"
-        f"  {alias}broker_log_dir: logs\n",
+        "plugins:\n  broker_runtime_dir: runtime\n  broker_log_dir: logs\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("CONDARC", str(config))

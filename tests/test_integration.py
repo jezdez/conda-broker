@@ -421,42 +421,11 @@ def test_start_through_launcher_reports_started(
             broker.stop(timeout_s=10)
 
 
-OLD_BROKER = """
-import argparse, os, sys
-# A 0.1.x broker took only these flags and recorded no launch ID.
-os.environ.pop("CONDA_BROKER_LAUNCH_ID", None)
-parser = argparse.ArgumentParser()
-parser.add_argument("--runtime-dir")
-parser.add_argument("--log-dir")
-args = parser.parse_args(sys.argv[3:])
-from conda_broker.broker import main
-sys.exit(main(["--runtime-dir", args.runtime_dir, "--log-dir", args.log_dir]))
-"""
-
-
-def test_start_reports_started_for_a_broker_without_launch_ids(
-    service_paths: ServicePaths, monkeypatch
-) -> None:
-    interpreter = Broker._interpreter
-
-    def old_broker(self: Broker) -> tuple[list[str], dict[str, str]]:
-        _, env = interpreter(self)
-        return [sys.executable, "-c", OLD_BROKER], env
-
-    monkeypatch.setattr(Broker, "_interpreter", old_broker)
-    broker = Broker.current(service_paths)
-    try:
-        assert broker.start(timeout_s=10).started is True
-    finally:
-        if broker.running():
-            broker.stop(timeout_s=10)
-
-
 HANGING_BROKER = """
 import json, os, sys, time
 args = sys.argv
 runtime_dir = args[args.index("--runtime-dir") + 1]
-launch_id = os.environ.get("CONDA_BROKER_LAUNCH_ID", "")
+launch_id = args[args.index("--launch-id") + 1]
 with open(os.path.join(runtime_dir, "broker.pid"), "w") as stream:
     json.dump({"pid": os.getpid(), "instance_id": "x", "launch_id": launch_id}, stream)
 time.sleep(60)
