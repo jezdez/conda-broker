@@ -169,6 +169,19 @@ def test_enabled_services_round_trip(service_paths: ServicePaths) -> None:
     assert state.enabled_services() == set()
 
 
+def test_provider_defaults_are_seeded_once_per_service(service_paths) -> None:
+    state = StateStore(service_paths)
+    # cb enable before the first broker start creates the enabled file.
+    state.set_enabled(["heartbeat"], True)
+
+    state.seed_enabled_defaults(["package-cache"])
+    assert state.enabled_services() == {"heartbeat", "package-cache"}
+
+    state.set_enabled(["package-cache"], False)
+    state.seed_enabled_defaults(["package-cache", "index"])
+    assert state.enabled_services() == {"heartbeat", "index"}
+
+
 def test_events_round_trip(service_paths: ServicePaths) -> None:
     state = StateStore(service_paths)
 

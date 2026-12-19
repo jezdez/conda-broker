@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time. With `--wait`, `--timeout` defaults to 30 seconds per service.
   Provider plugin `services start` commands take `--wait` too.
 
+### Fixed
+
+- A service whose provider sets `start_policy="enabled"` is now enabled
+  the first time a broker sees it. Before, provider defaults were applied
+  only while the enabled-services file did not exist, so running
+  `cb enable` before the first broker start, or installing a provider
+  later, left those services disabled. Because 0.2.0 did not record which
+  defaults it applied, a default service you disabled under 0.2.0 is
+  enabled once more; run `cb disable` again to turn it off.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

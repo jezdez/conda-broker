@@ -47,14 +47,31 @@ class StateStore:
                         current.discard(service)
                 self.paths.write_json(
                     self.paths.enabled_file,
-                    {"enabled": sorted(current)},
+                    {
+                        "enabled": sorted(current),
+                        "seeded": sorted(self._read_enabled("seeded")),
+                    },
                 )
                 return current
 
     def seed_enabled_defaults(self, services: Iterable[str]) -> None:
-        if self.paths.enabled_file.exists():
-            return
-        self.set_enabled(services, True)
+        """Enable each provider default once, the first time a broker sees it.
+
+        A user's later ``cb disable`` sticks because the service stays seeded.
+        """
+        with self._lock:
+            with self.paths.lock(self.paths.state_lock_file):
+                seeded = self._read_enabled("seeded")
+                new = set(services) - seeded
+                if not new:
+                    return
+                self.paths.write_json(
+                    self.paths.enabled_file,
+                    {
+                        "enabled": sorted(self._read_enabled() | new),
+                        "seeded": sorted(seeded | new),
+                    },
+                )
 
     def managed_processes(self) -> dict[str, dict[str, Any]]:
         """Return process identities persisted by the broker."""
@@ -149,7 +166,7 @@ class StateStore:
             else:
                 time.sleep(0.25)
 
-    def _read_enabled(self) -> set[str]:
+    def _read_enabled(self, key: str = "enabled") -> set[str]:
         path = self.paths.enabled_file
         if not path.exists():
             return set()
@@ -159,10 +176,10 @@ class StateStore:
             return set()
         if not isinstance(data, dict):
             return set()
-        enabled = data.get("enabled", [])
-        if not isinstance(enabled, list):
+        names = data.get(key, [])
+        if not isinstance(names, list):
             return set()
-        return {str(item) for item in enabled}
+        return {str(item) for item in names}
 
     def _read_managed_processes(self) -> dict[str, dict[str, Any]]:
         path = self.paths.processes_file
