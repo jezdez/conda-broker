@@ -47,7 +47,7 @@ service definitions in a separate module.
 ```toml
 [project]
 name = "conda-my-plugin"
-dependencies = ["conda"]
+version = "0.1.0"
 
 [project.optional-dependencies]
 broker = ["conda-broker"]
@@ -59,14 +59,20 @@ broker = ["conda-broker"]
 "conda-my-plugin" = "conda_my_plugin.broker"
 ```
 
-The conda plugin module should not import `conda_broker` at module import
-time. Import it inside the function that actually wants to query broker:
+Install the plugin in the environment that runs conda. Conda supplies
+the plugin API. The `broker` extra adds `conda-broker` to that environment.
+
+Import the client when you need it. Only skip the lookup if
+`conda_broker` itself is missing. An import error inside an installed
+package needs to reach the user.
 
 ```python
 def broker_service():
     try:
         from conda_broker import Broker
-    except ImportError:
+    except ModuleNotFoundError as exc:
+        if exc.name != "conda_broker":
+            raise
         return None
     return Broker.current().service("conda-my-plugin.helper")
 ```
@@ -118,7 +124,7 @@ def maybe_use_helper(request):
     try:
         service.emit_event(
             "conda-my-plugin.fallback",
-            message=f"helper {check.reason or 'not ready'}; using inline path",
+            message=f"helper {check.reason or 'not ready'}, using inline path",
         )
     except (OSError, CondaBrokerError):
         pass
@@ -170,7 +176,7 @@ def status_command(args):
             suffix = f" at {endpoint['url']}" if endpoint.get("url") else ""
             print(f"helper ready{suffix}")
         elif check["available"]:
-            print(f"helper {check['state']}; inline fallback active")
+            print(f"helper {check['state']}, using inline fallback")
         else:
             print(f"helper unavailable: {check['reason']}")
 ```
@@ -191,86 +197,60 @@ For plugins with rich output, show the service check beside the plugin's own
 checks. Keep the JSON field stable, for example `broker_service`, so users
 can script against it.
 
-## Use `configure_parser` for Plugin-Owned Commands
+## Add optional service commands
 
-Conda subcommand plugins can pass `configure_parser` to `CondaSubcommand`.
-That hook receives the plugin's `argparse.ArgumentParser`, so a plugin can
-own commands such as `conda my-plugin status` without adding another global
-CLI.
-
-Use this when the plugin already has a `conda_subcommands()` hook, or when a
-mostly hook-based plugin needs a small user-facing control surface for its
-optional broker service.
-
-Use `BrokerServiceCommands` to install broker subcommands scoped to the
-service names supplied by the plugin. Pick the mounting shape that matches
-the plugin.
-
-### Hook-Only Plugins
-
-If the plugin does not already publish a `conda_subcommands()` hook, use
-`conda_subcommand()` to create a small service-management command:
+Put this function in your conda plugin module. Each example below uses
+it to register commands only when `conda-broker` is installed.
 
 ```python
 from conda import plugins
-from conda_broker.plugin_commands import BrokerServiceCommands
 
 
-broker_commands = BrokerServiceCommands(
-    services=("conda-my-plugin.helper",),
-    source="conda-my-plugin",
-)
+def service_commands(*names):
+    try:
+        from conda_broker.plugin_commands import BrokerServiceCommands
+    except ModuleNotFoundError as exc:
+        if exc.name != "conda_broker":
+            raise
+        return None
+    return BrokerServiceCommands(services=names, source="conda-my-plugin")
+```
 
+### Plugins without an existing command
 
+When the helper is the plugin's only command, skip registration if the
+extra is missing. Other hooks keep working.
+
+```python
 @plugins.hookimpl
 def conda_subcommands():
-    yield broker_commands.conda_subcommand(
-        "my-plugin",
-        summary="Manage conda-my-plugin services.",
-    )
+    commands = service_commands("conda-my-plugin.helper")
+    if commands is not None:
+        yield commands.conda_subcommand(
+            "my-plugin",
+            summary="Manage conda-my-plugin services.",
+        )
 ```
 
-That creates one stable command shape:
+With the extra installed, try `conda my-plugin services status`.
 
-```bash
-conda my-plugin services status
-conda my-plugin services start
-conda my-plugin services stop
-conda my-plugin services restart
-conda my-plugin services enable
-conda my-plugin services disable
-conda my-plugin services wait --start
-conda my-plugin services logs
-```
+### Plugins with existing commands
 
-### Plugins With Existing Subcommands
-
-If the plugin already has its own nested commands, mount the same `services`
-group beside those commands:
+Register your existing `run_command` first. The plugin can still run
+`conda my-plugin run` when the service commands are absent.
 
 ```python
-from conda import plugins
-from conda_broker.plugin_commands import BrokerServiceCommands
-
-
-broker_commands = BrokerServiceCommands(
-    services=("conda-my-plugin.helper", "conda-my-plugin.worker"),
-    source="conda-my-plugin",
-)
-
-
 def configure_parser(parser):
-    subcommands = parser.add_subparsers(dest="command")
-
+    subcommands = parser.add_subparsers(dest="command", required=True)
     run = subcommands.add_parser("run")
     run.set_defaults(handler=run_command)
 
-    broker_commands.add_group_to_subparsers(subcommands)
+    commands = service_commands("conda-my-plugin.helper", "conda-my-plugin.worker")
+    if commands is not None:
+        commands.add_group_to_subparsers(subcommands)
 
 
 def execute(args):
-    if not hasattr(args, "handler"):
-        raise SystemExit("Choose a subcommand.")
     return args.handler(args)
 
 
@@ -284,31 +264,17 @@ def conda_subcommands():
     )
 ```
 
-That makes plugin-specific commands such as these available:
+### Custom services parser
 
-- `conda my-plugin run`: plugin-owned behavior.
-- `conda my-plugin services status`: broker status for this plugin's services.
-- `conda my-plugin services start`: start all services declared by this plugin.
-- `conda my-plugin services stop conda-my-plugin.worker`: stop one declared
-  service.
-- `conda my-plugin services logs conda-my-plugin.helper`: show one service log.
-
-### Plugins With a Custom `services` Parser
-
-If the plugin already creates its own `services` parser and only wants broker
-controls inside that parser, configure that parser directly:
+If you want to supply your own help text for the group, replace the
+`if commands is not None` block above with this code inside
+`configure_parser`.
 
 ```python
-def configure_parser(parser):
-    subcommands = parser.add_subparsers(dest="command")
-    services = subcommands.add_parser("services")
-    services.set_defaults(handler=broker_commands.execute)
-    broker_commands.configure_commands_parser(services)
+if commands is not None:
+    services = subcommands.add_parser("services", help="Manage my-plugin helpers.")
+    commands.configure_commands_parser(services)
 ```
-
-The lower-level `add_commands_to_subparsers()` method exists for advanced
-argparse layouts, but prefer the `services` group unless there is a strong
-reason not to.
 
 All generated service arguments are restricted to the plugin's service list.
 For a single-service plugin, `start`, `stop`, `restart`, `enable`, `disable`,
@@ -338,7 +304,8 @@ User docs for optional broker integration should answer these questions:
 Suggested wording:
 
 ```md
-The helper service is optional. When it is ready, this plugin reuses the
+Install conda-my-plugin[broker] to add the services commands.
+When the helper is ready, this plugin reuses the
 local service for faster repeated commands. When it is stopped, unavailable,
 or unhealthy, the plugin uses the normal inline implementation.
 
@@ -365,7 +332,7 @@ Follow these rules for seamless integration:
 - Always keep the original inline path unless the plugin is explicitly a
   service-only plugin.
 - Emit broker events for observability, but do not fail conda commands if the
-  event cannot be delivered; catch `CondaBrokerError` and `OSError` around
+  event cannot be delivered. Catch `CondaBrokerError` and `OSError` around
   optional event writes.
 - Prefer localhost HTTP or TCP endpoints with health checks over implicit
   files or inherited process state.
