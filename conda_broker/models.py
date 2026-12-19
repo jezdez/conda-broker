@@ -196,6 +196,16 @@ class EndpointStatus:
         }
 
 
+def _validated_environment(values: dict[str, str]) -> dict[str, str]:
+    environment = {str(key): str(value) for key, value in values.items()}
+    for key, value in environment.items():
+        if not ENV_NAME_RE.fullmatch(key):
+            raise ValueError(f"Invalid environment variable name: {key!r}")
+        if "\0" in value:
+            raise ValueError(f"Environment variable {key!r} contains a null byte")
+    return environment
+
+
 @dataclass(frozen=True)
 class ProcessSpec:
     """Host process runtime definition."""
@@ -208,13 +218,7 @@ class ProcessSpec:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "argv", tuple(self.argv))
-        environment = {str(key): str(value) for key, value in self.env.items()}
-        for key, value in environment.items():
-            if not ENV_NAME_RE.fullmatch(key):
-                raise ValueError(f"Invalid environment variable name: {key!r}")
-            if "\0" in value:
-                raise ValueError(f"Environment variable {key!r} contains a null byte")
-        object.__setattr__(self, "env", environment)
+        object.__setattr__(self, "env", _validated_environment(self.env))
         if not self.argv:
             raise ValueError("Process services require a non-empty argv")
         if not isfinite(self.grace_period_s) or self.grace_period_s <= 0:
@@ -267,13 +271,7 @@ class CondaService:
             tuple(ServiceName(name) for name in self.dependencies),
         )
         object.__setattr__(self, "endpoints", tuple(self.endpoints))
-        environment = {str(key): str(value) for key, value in self.env.items()}
-        for key, value in environment.items():
-            if not ENV_NAME_RE.fullmatch(key):
-                raise ValueError(f"Invalid environment variable name: {key!r}")
-            if "\0" in value:
-                raise ValueError(f"Environment variable {key!r} contains a null byte")
-        object.__setattr__(self, "env", environment)
+        object.__setattr__(self, "env", _validated_environment(self.env))
         if not SERVICE_NAME_RE.fullmatch(self.runtime):
             raise ValueError(f"Invalid runtime name: {self.runtime!r}")
         if self.start_policy not in START_POLICIES:

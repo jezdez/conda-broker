@@ -133,6 +133,27 @@ def test_process_rejects_invalid_environment_name() -> None:
         ProcessSpec(argv=("python", "-V"), env={"BAD=NAME": "value"})
 
 
+def test_process_and_service_reject_null_bytes():
+    env = {"VALUE": "bad\0value"}
+    with pytest.raises(ValueError, match="null byte"):
+        ProcessSpec(("python",), env=env)
+    with pytest.raises(ValueError, match="null byte"):
+        CondaService(
+            "example", "Example", "test", process=ProcessSpec(("python",)), env=env
+        )
+
+
+def test_process_environment_overrides_service_defaults():
+    service = CondaService(
+        "example",
+        "Example",
+        "test",
+        process=ProcessSpec(("python",), env={"VALUE": "process"}),
+        env={"VALUE": "service", "KEEP": "yes"},
+    )
+    assert service.merged_process().env == {"VALUE": "process", "KEEP": "yes"}
+
+
 def test_service_rejects_colliding_endpoint_environment_names() -> None:
     with pytest.raises(ValueError, match="unique environment variable names"):
         CondaService(
