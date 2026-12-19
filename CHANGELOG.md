@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cb list` names its "Autostart" column "Start policy" and shows the
   provider's `start_policy` value, `manual` or `enabled`, so it no longer
   reads like a second "Enabled" column.
+- Every `cb` option has help text, and `cb restart --help` says that
+  leaving out the services restarts the broker.
 
 ## [0.2.0] - 2026-12-19
 
