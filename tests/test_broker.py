@@ -88,6 +88,18 @@ def test_dispatch_endpoint_reports_static_endpoint(
     )
 
     assert payload["endpoint"]["url"] == "http://127.0.0.1:8765/health"
+    missing = broker.dispatch(
+        {
+            "token": broker.token,
+            "method": "endpoint",
+            "params": {"service": "api", "endpoint": "missing"},
+        }
+    )
+    assert missing == {
+        "service": "api",
+        "endpoint": None,
+        "endpoints": payload["endpoints"],
+    }
 
 
 def test_dispatch_wait_service_reports_ready(
