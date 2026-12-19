@@ -5,6 +5,33 @@ from __future__ import annotations
 import pytest
 
 
+def test_installed_discovery_keeps_broker_implementation_unloaded(tmp_path):
+    import subprocess
+    import sys
+
+    pytest.importorskip("conda")
+    script = """
+import argparse
+import sys
+from conda.plugins.manager import CondaPluginManager
+from conda.plugins.hookspec import CondaSpecs
+
+manager = CondaPluginManager()
+manager.add_hookspecs(CondaSpecs)
+assert manager.load_entrypoints("conda", name="conda-broker") == 1
+assert "conda_broker.cli" not in sys.modules
+command, = manager.get_hook_results("subcommands")
+command.configure_parser(argparse.ArgumentParser())
+for name in ("api", "registry", "state", "supervisor", "cli.services.common"):
+    assert f"conda_broker.{name}" not in sys.modules, name
+
+from conda_broker import Broker
+from conda_broker.api import Broker as Implementation
+assert Broker is Implementation
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=tmp_path, check=True)
+
+
 def test_conda_subcommand_registration() -> None:
     pytest.importorskip("conda")
     from conda_broker.plugin import conda_subcommands

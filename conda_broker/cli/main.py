@@ -6,12 +6,12 @@ import argparse
 import importlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar
-
-from rich.console import Console
+from typing import TYPE_CHECKING, ClassVar
 
 from ..exceptions import CondaBrokerError
-from .services.common import BrokerConsole
+
+if TYPE_CHECKING:
+    from rich.console import Console
 
 
 @dataclass
@@ -277,6 +277,10 @@ class BrokerCLI:
             function = getattr(module, function_name)
             return int(function(args, console=self.console) or 0)
         except (CondaBrokerError, OSError) as exc:
+            from rich.console import Console
+
+            from .services.common import BrokerConsole
+
             if getattr(args, "json", False):
                 BrokerConsole(self.console).json_line({"ok": False, "error": str(exc)})
             else:
