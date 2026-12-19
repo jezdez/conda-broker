@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--previous`. A line written in two pieces, even one split inside a UTF-8
   character or across log rotation, shows up once and whole. Lines longer
   than 1 MiB are shown in 1 MiB pieces.
+- Plugin service commands built with `BrokerServiceCommands` print errors on
+  stderr, as `cb` does, so a script reading their stdout no longer gets the
+  error text as output. `--json` errors still go to stdout.
 
 ## [0.2.0] - 2026-12-19
 

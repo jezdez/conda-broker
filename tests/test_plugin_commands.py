@@ -210,6 +210,28 @@ def test_plugin_stop_skips_unregistered_services(monkeypatch, capsys) -> None:
     }
 
 
+@pytest.mark.parametrize("command", ["stop", "start"])
+def test_plugin_errors_go_to_stderr(monkeypatch, capsys, command) -> None:
+    from conda_broker.exceptions import CondaBrokerError
+
+    commands = BrokerServiceCommands(("plugin.api",))
+    parser = argparse.ArgumentParser(prog="conda my-plugin")
+    commands.configure_parser(parser)
+    args = parser.parse_args(["services", command])
+
+    def fail(self: Broker, *args, **kwargs) -> StatusSnapshot:
+        raise CondaBrokerError("broker [failed]")
+
+    monkeypatch.setattr(Broker, "status", fail)
+    monkeypatch.setattr(Broker, "start_services", fail)
+
+    assert commands.execute(args) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "broker [failed]" in captured.err
+
+
 def test_plugin_parser_does_not_import_broker_runtime() -> None:
     code = (
         "import argparse, sys\n"

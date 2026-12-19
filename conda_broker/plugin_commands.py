@@ -258,7 +258,9 @@ class BrokerServiceCommands:
         from .cli.services.common import BrokerConsole
 
         args.json = getattr(args, "json", False)
-        return _BrokerServiceCommand(self, args, BrokerConsole(console)).execute()
+        return _BrokerServiceCommand(
+            self, args, BrokerConsole(console), BrokerCLI(console)
+        ).execute()
 
 
 @dataclass
@@ -268,6 +270,7 @@ class _BrokerServiceCommand:
     scope: BrokerServiceCommands
     args: argparse.Namespace
     output: BrokerConsole
+    cli: BrokerCLI
 
     @property
     def broker(self) -> Broker:
@@ -302,13 +305,9 @@ class _BrokerServiceCommand:
                 args.service = self.selected_service()
             else:
                 args.services = self.selected_services()
-            return BrokerCLI(self.output.console).execute(args)
+            return self.cli.execute(args)
         except (CondaBrokerError, OSError) as exc:
-            if getattr(self.args, "json", False):
-                self.output.json_line({"ok": False, "error": str(exc)})
-            else:
-                self.output.error(exc)
-            return 1
+            return self.cli.fail(self.args, exc)
 
     def status(self) -> int:
         services = self.selected_services()
