@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `cb status` drops the Ready column, which always matched State. On narrow
+  terminals, long service names, endpoints and sources wrap onto more lines
+  instead of being cut off, and State, Health, Enabled, PID and Restarts stay
+  whole. `--json` output still includes `ready`.
 - `stop_signal` accepts the same names on every OS: the POSIX signal names
   plus `BREAK`. A spec that names `HUP` now loads on Windows, and one that
   names `BREAK` loads on POSIX, where it sends `SIGTERM`. Platform-only names

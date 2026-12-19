@@ -133,16 +133,16 @@ class BrokerConsole:
         ]
         show_endpoint = any(summary != "-" for summary in endpoint_summaries)
         table = Table(show_edge=False, pad_edge=False)
-        table.add_column("Service", style="bold")
-        table.add_column("State")
-        table.add_column("Health")
-        table.add_column("Ready")
-        table.add_column("Enabled")
-        table.add_column("PID", justify="right")
-        table.add_column("Restarts", justify="right")
+        # Short values stay whole; long names and URLs wrap onto more lines.
+        table.add_column("Service", style="bold", overflow="fold")
+        table.add_column("State", no_wrap=True)
+        table.add_column("Health", no_wrap=True)
+        table.add_column("Enabled", no_wrap=True)
+        table.add_column("PID", justify="right", no_wrap=True)
+        table.add_column("Restarts", justify="right", no_wrap=True)
         if show_endpoint:
-            table.add_column("Endpoint")
-        table.add_column("Source")
+            table.add_column("Endpoint", overflow="fold")
+        table.add_column("Source", overflow="fold")
         for service, endpoint_summary in zip(
             services, endpoint_summaries, strict=False
         ):
@@ -152,7 +152,6 @@ class BrokerConsole:
                 escape(str(service.get("name", ""))),
                 escape(str(service.get("state", "unknown"))),
                 escape(str(service.get("health", "unknown"))),
-                "yes" if service.get("ready") else "no",
                 "yes" if service.get("enabled") else "no",
                 str(service.get("pid") or "-"),
                 str(service.get("restart_count") or 0),

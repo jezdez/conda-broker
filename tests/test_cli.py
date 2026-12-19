@@ -512,6 +512,35 @@ def test_unknown_command_reports_error(service_paths, capsys, command) -> None:
     }
 
 
+def test_status_table_never_cuts_values_at_80_columns() -> None:
+    stream = StringIO()
+    name = "conda-package-cache.metadata-api"
+
+    BrokerConsole(Console(file=stream, width=80)).services(
+        [
+            {
+                "name": name,
+                "state": "ready",
+                "health": "healthy",
+                "ready": True,
+                "enabled": True,
+                "pid": 12345,
+                "restart_count": 0,
+                "endpoints": {"default": {"url": "http://127.0.0.1:17654/"}},
+                "source": "conda-package-cache",
+            }
+        ]
+    )
+
+    output = stream.getvalue()
+    assert "…" not in output
+    assert "Ready" not in output
+    rows = output.splitlines()[2:]
+    assert "".join(row.split("│")[0].strip() for row in rows) == name
+    for value in ("ready", "healthy", "12345"):
+        assert value in rows[0]
+
+
 def test_cli_renders_filesystem_errors_without_traceback(
     monkeypatch,
     capsys,
