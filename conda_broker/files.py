@@ -45,10 +45,8 @@ class FileLock:
             pass
         try:
             if os.name == "nt":
-                stream.seek(0, os.SEEK_END)
-                if stream.tell() == 0:
-                    stream.write("\0")
-                    stream.flush()
+                # Lock byte 0 even in an empty file: Windows allows locking past
+                # EOF, and writing a placeholder fails if another handle locks first.
                 stream.seek(0)
                 mode = msvcrt.LK_LOCK if self.blocking else msvcrt.LK_NBLCK
                 try:
