@@ -74,6 +74,18 @@ def test_health_check_rejects_unknown_endpoint() -> None:
         )
 
 
+def test_http_health_check_rejects_tcp_endpoint() -> None:
+    with pytest.raises(ValueError, match="protocol 'http'"):
+        CondaService(
+            name="api",
+            summary="HTTP API",
+            source="tests",
+            process=ProcessSpec(argv=("python", "-m", "http.server")),
+            endpoints=(EndpointSpec(port_env="PORT"),),
+            health_check=HealthCheck(type="http", endpoint="default"),
+        )
+
+
 @pytest.mark.parametrize(
     "name",
     ["", "has space", "/path", "semi;colon"],

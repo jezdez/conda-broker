@@ -138,11 +138,19 @@ class Broker:
             prefix = Path(self.prefix).expanduser().resolve()
             key = hashlib.sha256(os.fsencode(os.path.normcase(prefix))).hexdigest()[:20]
             object.__setattr__(self, "prefix", prefix)
-            object.__setattr__(
-                self,
-                "paths",
-                ServicePaths(self.paths.runtime_dir / key, self.paths.log_dir / key),
-            )
+            # A prefix broker's services inherit the already keyed directories.
+            if self.paths.runtime_dir.name != key:
+                # Create the shared parent private before nesting a prefix in it.
+                # Writes report errors later; queries must not fail here.
+                with suppress(OSError):
+                    self.paths.ensure()
+                object.__setattr__(
+                    self,
+                    "paths",
+                    ServicePaths(
+                        self.paths.runtime_dir / key, self.paths.log_dir / key
+                    ),
+                )
         object.__setattr__(self, "ipc", IpcClient(self.paths.server_file))
 
     @staticmethod
@@ -257,6 +265,8 @@ class Broker:
                         str(self.paths.log_dir),
                     ],
                     env=env,
+                    # `-m` puts the working directory on sys.path; use a private one.
+                    cwd=self.paths.runtime_dir,
                     stdin=subprocess.DEVNULL,
                     stdout=log,
                     stderr=subprocess.STDOUT,
@@ -323,10 +333,13 @@ class Broker:
     ) -> dict[str, Any]:
         """Stop the broker process and wait for lifecycle ownership to release."""
         self.validate_timeout(timeout_s)
+        info = self.ipc.server_info()
         result = self.ipc.call("shutdown", {"instance_id": instance_id})
+        # The broker exits after it has stopped each running service in turn.
+        count = result.pop("services", 0)
         if not result.get("stopping"):
             return result
-        deadline = time.monotonic() + timeout_s
+        deadline = time.monotonic() + timeout_s + info.stop_allowance(int(count))
         while time.monotonic() < deadline:
             if not self.running() and self.paths.lock_available(self.paths.lock_file):
                 return result
@@ -385,13 +398,19 @@ class Broker:
         except BrokerNotRunningError:
             if self.prefix is not None:
                 python, env = self._interpreter()
-                result = subprocess.run(
-                    [*python, "-m", "conda_broker", "list", "--json"],
-                    env=env,
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    text=True,
-                )
+                try:
+                    result = subprocess.run(
+                        [*python, "-m", "conda_broker", "list", "--json"],
+                        env=env,
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                except subprocess.TimeoutExpired:
+                    raise ServiceValidationError(
+                        f"Timed out listing services in {self.prefix}"
+                    ) from None
                 if result.returncode:
                     raise ServiceValidationError(
                         f"Cannot list services in {self.prefix}. "
@@ -410,6 +429,12 @@ class Broker:
                 "provider_errors": list(registry.provider_errors),
             }
 
+    def _require_known(self, names: list[str]) -> None:
+        available = {row["name"] for row in self.list_services()["services"]}
+        for service in names:
+            if service not in available:
+                raise UnknownServiceError(f"Unknown service: {service}")
+
     def start_services(
         self,
         services: str | list[str] | tuple[str, ...],
@@ -420,6 +445,9 @@ class Broker:
         names = self.service_names(services)
         if not names:
             raise ServiceValidationError("Choose at least one service to start")
+        if not self.running():
+            # Reject a typo before launching a broker for it.
+            self._require_known(names)
         broker = self.start(timeout_s=timeout_s).to_dict()
         result = self.ipc.call(
             "start_services",
@@ -434,9 +462,12 @@ class Broker:
         started_at: str | None = None,
     ) -> StatusSnapshot:
         """Stop selected services without stopping the broker."""
+        names = self.service_names(services)
+        if not names:
+            raise ServiceValidationError("Choose at least one service to stop")
         result = self.ipc.call(
             "stop_services",
-            {"services": self.service_names(services), "started_at": started_at},
+            {"services": names, "started_at": started_at},
         )
         return StatusSnapshot.from_dict(result)
 
@@ -450,6 +481,8 @@ class Broker:
         names = self.service_names(services)
         if not names:
             raise ServiceValidationError("Choose at least one service to restart")
+        if not self.running():
+            self._require_known(names)
         self.start(timeout_s=timeout_s)
         result = self.ipc.call(
             "restart_services",
@@ -494,10 +527,7 @@ class Broker:
                 )
             except BrokerNotRunningError:
                 pass
-        available = {row["name"] for row in self.list_services()["services"]}
-        for service in names:
-            if service not in available:
-                raise UnknownServiceError(f"Unknown service: {service}")
+        self._require_known(names)
         state = StateStore(self.paths)
         state.set_enabled(names, enabled)
         for service in names:

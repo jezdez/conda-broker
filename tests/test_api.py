@@ -239,6 +239,45 @@ def test_set_enabled_unknown_service_offline_raises(
     assert not service_paths.enabled_file.exists()
 
 
+@pytest.mark.parametrize("operation", ["start_services", "restart_services"])
+def test_unknown_service_does_not_launch_broker(monkeypatch, service_paths, operation):
+    monkeypatch.setattr(
+        ServiceRegistry,
+        "discover",
+        classmethod(lambda cls: ServiceRegistry()),
+    )
+    broker = Broker.current(service_paths)
+
+    try:
+        with pytest.raises(UnknownServiceError, match="typo"):
+            getattr(broker, operation)("typo", timeout_s=10)
+        assert not broker.running()
+    finally:
+        if broker.running():
+            broker.stop(timeout_s=10)
+
+
+def test_prefix_listing_times_out(monkeypatch, tmp_path, service_paths):
+    import os
+    import subprocess
+
+    prefix = tmp_path / "env"
+    python = prefix / ("python.exe" if os.name == "nt" else "bin/python")
+    python.parent.mkdir(parents=True)
+    python.touch()
+    timeouts = []
+
+    def hanging_listing(argv, *, timeout=None, **kwargs):
+        timeouts.append(timeout)
+        raise subprocess.TimeoutExpired(argv, timeout)
+
+    monkeypatch.setattr(subprocess, "run", hanging_listing)
+
+    with pytest.raises(ServiceValidationError, match="Timed out"):
+        Broker.current(service_paths, prefix=prefix).list_services()
+    assert timeouts == [30]
+
+
 def test_start_timeout_reaps_only_launched_child(monkeypatch, service_paths):
     import subprocess
     import sys
@@ -534,9 +573,12 @@ def test_service_started_context_leaves_existing_service_running(
     assert calls == ["broker.start", "start"]
 
 
-def test_start_services_requires_a_name(service_paths: ServicePaths) -> None:
+@pytest.mark.parametrize(
+    "operation", ["start_services", "stop_services", "restart_services"]
+)
+def test_service_operations_require_a_name(service_paths, operation) -> None:
     with pytest.raises(ServiceValidationError, match="at least one service"):
-        Broker.current(service_paths).start_services([])
+        getattr(Broker.current(service_paths), operation)([])
 
 
 def test_restart_passes_the_requested_timeout_to_ipc(monkeypatch, service_paths):

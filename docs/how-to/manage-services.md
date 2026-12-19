@@ -1,6 +1,6 @@
-# Manage Services
+# Manage services
 
-## List Services
+## List services
 
 ```bash
 cb list
@@ -9,7 +9,7 @@ cb list --json
 
 Discovered services are visible even when the broker is not running.
 
-## Enable or Disable Autostart
+## Enable or disable autostart
 
 ```bash
 cb enable package-cache
@@ -27,7 +27,7 @@ cb enable package-cache --start
 cb disable package-cache --stop
 ```
 
-## Start and Stop
+## Start and stop
 
 ```bash
 cb start
@@ -61,7 +61,7 @@ with Broker.current().service("package-cache").started(wait=True) as service:
 Context managers leave pre-existing brokers and services running. They stop
 only the broker or service they started on entry.
 
-## Wait for Readiness
+## Wait for readiness
 
 ```bash
 cb wait package-cache --timeout 15
@@ -71,7 +71,7 @@ cb wait package-cache --start --timeout 15
 `cb wait` exits successfully only when the service reports `ready=true`.
 Use `--start` when startup itself should be part of the user-visible action.
 
-## Show Endpoints
+## Show endpoints
 
 ```bash
 cb endpoint package-cache

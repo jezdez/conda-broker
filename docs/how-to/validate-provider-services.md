@@ -1,11 +1,11 @@
-# Validate Provider Services
+# Validate provider services
 
 Use the development conformance harness before shipping a provider plugin.
 It loads services through the real `ServiceRegistry`, then runs checks in
 temporary runtime and log directories so your normal broker state is not
 touched.
 
-## Validate the Spec
+## Validate the spec
 
 ```bash
 cb dev validate my-provider.api
@@ -15,7 +15,7 @@ This checks that the service is discoverable, has a supported runtime,
 uses an executable-looking command, has known dependencies, and defines a
 usable health check.
 
-## Smoke-Test the Process
+## Smoke-test the process
 
 ```bash
 cb dev run my-provider.api
@@ -31,7 +31,7 @@ logs:
 cb dev run my-provider.api --duration 10
 ```
 
-## Test Runtime Scenarios
+## Test runtime scenarios
 
 Start and stop:
 
@@ -55,7 +55,7 @@ The crash scenario kills the target child process in an isolated
 workspace. Services with `restart_policy="on-failure"` or `"always"` must
 restart. Services with `restart_policy="never"` must stay stopped.
 
-## Produce a Report
+## Produce a report
 
 ```bash
 cb dev report my-provider.api
@@ -65,7 +65,7 @@ cb dev report my-provider.api --json
 The report runs static validation, a smoke run, a health scenario, and a
 crash scenario. JSON output is suitable for CI.
 
-## Keep the Workspace
+## Keep the workspace
 
 By default, conformance workspaces are deleted. Keep one when you need to
 inspect the generated runtime files and logs:

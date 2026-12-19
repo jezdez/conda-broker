@@ -8,7 +8,7 @@ Events are append-only JSON Lines records with these fields:
 - `message`: optional human-readable message
 - `data`: event-specific object
 
-## Broker Events
+## Broker events
 
 - `broker.started`: broker process is accepting IPC. `data.pid` and
   `data.port` identify the local broker instance; `data.instance_id` prevents
@@ -20,7 +20,7 @@ Events are append-only JSON Lines records with these fields:
 - `provider.failed`: provider import, hook, service, or dependency validation
   failed. Error details are in `data`.
 
-## Service Events
+## Service events
 
 - `service.started`: process launched. `data.pid` is the child PID,
   `data.restart_count` is the restart generation, and `data.endpoints`
@@ -42,7 +42,7 @@ Events are append-only JSON Lines records with these fields:
 - `service.enabled`: user enabled the service for broker startup.
 - `service.disabled`: user disabled the service for broker startup.
 
-## Provider Events
+## Provider events
 
 Providers can emit any namespaced event type:
 

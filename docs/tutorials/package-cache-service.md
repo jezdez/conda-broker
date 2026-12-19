@@ -1,10 +1,10 @@
-# Create a Package Cache Service
+# Create a package cache service
 
 Package metadata is a good broker example because a local cache can stay
 warm between conda commands without making every command responsible for
 starting or supervising a helper process.
 
-## Service Spec
+## Service spec
 
 ```python
 import sys
@@ -42,7 +42,7 @@ def conda_broker_services():
     )
 ```
 
-## User Workflow
+## User workflow
 
 ```bash
 cb enable package-cache
@@ -66,5 +66,5 @@ else:
     query_repodata_directly("numpy")
 ```
 
-This preserves user control: conda commands can benefit from a running
-service but do not silently launch one.
+Conda commands can then use a running service, but they do not launch one
+silently, so the user stays in control.

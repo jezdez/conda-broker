@@ -21,6 +21,7 @@ from .exceptions import (
     ServiceValidationError,
 )
 from .ipc import HOST, MAX_MESSAGE_BYTES, ServerInfo
+from .models import ServiceName
 from .paths import ServicePaths
 from .registry import ServiceRegistry
 from .state import StateStore
@@ -103,10 +104,8 @@ class BrokerRequest:
             params=params if isinstance(params, dict) else {},
         )
 
-    def service_names(self, *, optional: bool = False) -> list[str] | None:
+    def service_names(self) -> list[str]:
         value = self.params.get("services")
-        if value is None and optional:
-            return None
         if isinstance(value, str):
             return [value]
         if isinstance(value, list):
@@ -304,16 +303,30 @@ class BrokerServer:
                 "started_dependencies": dependencies,
             }
         if method == "release_dependencies":
-            self.supervisor.release_dependencies(params["launches"])
+            launches = params.get("launches")
+            if not isinstance(launches, dict) or not all(
+                isinstance(name, str) and isinstance(started_at, str)
+                for name, started_at in launches.items()
+            ):
+                raise ServiceValidationError(
+                    "Dependency launches must map service names to start times"
+                )
+            for name in launches:
+                ServiceName(name)
+            self.supervisor.release_dependencies(launches)
             return {}
         if method == "stop_services":
-            names = rpc.service_names(optional=True)
+            names = rpc.service_names()
+            if not names:
+                raise ServiceValidationError("Choose at least one service to stop")
             statuses = self.supervisor.stop_services(
                 names, started_at=params.get("started_at")
             )
             return {"services": [status.to_dict() for status in statuses]}
         if method == "restart_services":
-            names = rpc.service_names(optional=True)
+            names = rpc.service_names()
+            if not names:
+                raise ServiceValidationError("Choose at least one service to restart")
             statuses = self.supervisor.restart_services(names)
             return {"services": [status.to_dict() for status in statuses]}
         if method == "set_enabled":
@@ -341,8 +354,10 @@ class BrokerServer:
         if method == "shutdown":
             if params.get("instance_id") not in (None, self.instance_id):
                 return {"stopping": False}
+            # Clients wait longer for each service the shutdown still stops.
+            running = sum(status.running for status in self.supervisor.status_many())
             self.stop()
-            return {"stopping": True}
+            return {"stopping": True, "services": running}
         raise ValueError(f"Unknown broker method: {method}")
 
     def stop(self, *_signal_args: object) -> None:

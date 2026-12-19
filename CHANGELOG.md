@@ -7,6 +7,129 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- Select a conda installation with `cb --prefix` or
+  `Broker.current(prefix=...)`. Each prefix gets its own broker, runtime state
+  and logs, and `cb status` uses that installation's Python to find providers
+  even while its broker is stopped. Without a prefix, the per-user broker works
+  as before.
+- Providers can declare a service with `authenticated=True`. The broker gives
+  it a new bearer token on every launch, keeps that token apart from its own
+  management token and redacts it from captured output and events. Clients
+  read the current token with `Service.token()`.
+- Set the runtime and log directories in `.condarc` with `broker_runtime_dir`
+  and `broker_log_dir`. Explicit paths and environment variables still win.
+- `cb stop --timeout` sets how long a bare `cb stop` waits for the broker to
+  shut down, on top of the time each running service may take to stop. The
+  default is 30 seconds.
+
+### Changed
+
+- A `started()` context stops only the broker and service it launched, and on
+  exit it stops the dependencies it started unless another service still needs
+  them. Replacements started by someone else keep running.
+- `cb events` reads the event journal directly, so a long history no longer
+  goes through the broker. `--lines` limits only the first batch, and
+  `--follow` keeps up with bursts and log rotation.
+- Provider plugin commands use the same handlers as `cb`, so both can disable
+  a service while the broker is offline. An incomplete `services` command
+  prints its usage.
+- Readiness waits read the state the broker's monitor keeps instead of running
+  health checks themselves. During a service's start period, a failed health
+  probe is retried within a second.
+- Importing the plugin during conda's discovery no longer loads the broker
+  API, registry or Rich rendering code.
+- The quickstart starts from an installable heartbeat provider, and the plugin
+  examples keep their own commands working when `conda-broker` is not
+  installed.
+- `cb stop --json` without service names always returns a `broker` object,
+  also when the broker was running (it returned `{"stopping": true}`). A
+  provider's `services stop --json` returns the same `broker` and `services`
+  shape as its `services status --json`.
+- `--json` output escapes non-ASCII characters, like `--follow --json`
+  already did.
+- Timeouts and line counts above 1,000,000 are rejected.
+  `BrokerServiceCommands.positive_int` and `positive_float` moved to
+  `conda_broker.cli.main`.
+- Building a provider's plugin parser no longer imports the broker client or
+  Rich, which made every conda command slower.
+- The broker, and any service without a `cwd`, starts in the broker's runtime
+  directory instead of the directory of the client that launched it.
+- An HTTP health check bound to an endpoint now needs that endpoint to declare
+  `protocol="http"`. Before, such a check failed on every probe and restarted
+  the service forever.
+- `Broker.stop_services()` and the broker's stop and restart requests reject
+  an empty or missing service list. A request without services used to stop
+  every running service, or restart every registered one.
+
+### Fixed
+
+- Stop and restart check every requested service before changing anything, so
+  a rejected restart leaves running services alone.
+- Stop and restart wait long enough for graceful shutdowns, and a slow reply
+  is reported as a timeout rather than a lost connection.
+- `conda --json broker status` behaves like `conda broker status --json`.
+- Malformed broker connection metadata counts as a stopped broker instead of
+  raising an error in optional integrations.
+- The broker, its services and exec health checks no longer read the caller's
+  stdin.
+- On POSIX, workers left behind when a service's parent process exits are
+  stopped, and a worker that holds stdout open no longer blocks status
+  queries.
+- A failed or interrupted broker start stops the broker process it launched.
+- Services and exec health checks get the runtime and log directories of the
+  broker that started them, so a development run keeps its events in its own
+  workspace.
+- Log and event text keeps Rich markup characters and emoji names as written,
+  stays on one line, and replaces invalid UTF-8 the same way when reading or
+  following logs.
+- Invalid service names and NaN or infinite timeouts are rejected with the
+  usual error message, also in JSON output.
+- Service and process environments are validated in one place, which rejects
+  invalid variable names and null bytes.
+- Conformance reports fail when a service exits during observation and include
+  its exit event.
+- Concurrent broker starts on Windows no longer fail with `PermissionError`
+  when the lock file is new.
+- On macOS, stopping a service right after its process exited no longer fails
+  with `PermissionError`, and a service that crashes during a health check is
+  restarted as its restart policy says.
+- HTTP health checks connect directly and ignore `HTTP_PROXY` and system proxy
+  settings, so a proxy no longer marks local services unhealthy.
+- A `started()` context stops the service it launched even after the broker
+  restarted it, and it no longer claims a service that is waiting to restart.
+- On Windows, a `BREAK` stop signal sends a console break when the service
+  shares the supervisor's console, and falls back to `taskkill` otherwise.
+- Broker directories are created with mode 0700 from the start, a failed log
+  rotation keeps the previous log file, and state files are synced to disk
+  before they replace the old ones.
+- Conformance runs count an HTTP endpoint as reachable when it accepts a
+  connection, so an authenticated service that answers 401 no longer fails
+  `cb dev run`.
+- Ctrl-C in `cb logs --follow` or `cb events --follow` exits with status 130
+  instead of a traceback.
+- A provider's `services stop` stops its registered services even when one of
+  its services is not registered.
+- `cb stop` and `cb restart` no longer print the raw broker dictionary after
+  the broker table.
+- Starting the broker no longer imports Python modules from the caller's
+  current directory, such as a `psutil.py` in a project checkout.
+- Using `--prefix` before the default broker no longer creates the shared
+  broker directories with permissions that make the default broker refuse to
+  start.
+- Selecting the current prefix from inside a prefix broker's service reaches
+  that broker instead of a nested directory no broker uses.
+- `Broker.stop()`, `restart()` and context exits wait for services that take
+  a while to stop, and leaving a `started()` context no longer fails when a
+  dependency takes more than two seconds to stop.
+- Starting or restarting an unknown service fails before a broker is
+  launched, so a typo no longer leaves a broker running.
+- Listing the services of another prefix gives up after 30 seconds.
+- The broker rejects malformed dependency release requests.
+
 ## [0.1.1] - 2026-07-11
 
 ### Fixed

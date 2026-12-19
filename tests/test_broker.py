@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from conda_broker.broker import BrokerLease, BrokerServer
-from conda_broker.exceptions import IpcAuthError, UnknownServiceError
+from conda_broker.exceptions import (
+    IpcAuthError,
+    ServiceValidationError,
+    UnknownServiceError,
+)
 from conda_broker.models import CondaService, EndpointSpec, HealthCheck, ProcessSpec
 from conda_broker.registry import ServiceRegistry
 from conda_broker.state import StateStore
@@ -176,6 +180,63 @@ def test_context_releases_only_unused_dependencies(
         assert server.supervisor.is_running(base.name) == (existing or shared)
     finally:
         server.supervisor.shutdown()
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{}, {"launches": ["api"]}, {"launches": {"api": 1}}, {"launches": {"../x": "t"}}],
+)
+def test_dispatch_rejects_malformed_dependency_launches(service_paths, params):
+    broker = BrokerServer(service_paths)
+
+    with pytest.raises(ServiceValidationError):
+        broker.dispatch(
+            {"token": broker.token, "method": "release_dependencies", "params": params}
+        )
+
+
+@pytest.mark.parametrize("method", ["stop_services", "restart_services"])
+@pytest.mark.parametrize("params", [{}, {"services": []}])
+def test_dispatch_never_treats_no_services_as_all(
+    monkeypatch, service_paths, method, params
+):
+    registry = ServiceRegistry([_sleeping_service()])
+    monkeypatch.setattr(ServiceRegistry, "discover", classmethod(lambda cls: registry))
+    broker = BrokerServer(service_paths)
+
+    try:
+        broker.dispatch(
+            {
+                "token": broker.token,
+                "method": "start_services",
+                "params": {"services": ["api"]},
+            }
+        )
+        with pytest.raises(ServiceValidationError, match="at least one service"):
+            broker.dispatch({"token": broker.token, "method": method, "params": params})
+        assert broker.supervisor.is_running("api")
+    finally:
+        broker.supervisor.shutdown()
+
+
+def test_shutdown_reports_services_left_to_stop(monkeypatch, service_paths):
+    registry = ServiceRegistry([_sleeping_service()])
+    monkeypatch.setattr(ServiceRegistry, "discover", classmethod(lambda cls: registry))
+    broker = BrokerServer(service_paths)
+
+    try:
+        broker.dispatch(
+            {
+                "token": broker.token,
+                "method": "start_services",
+                "params": {"services": ["api"]},
+            }
+        )
+        payload = broker.dispatch({"token": broker.token, "method": "shutdown"})
+    finally:
+        broker.supervisor.shutdown()
+
+    assert payload == {"stopping": True, "services": 1}
 
 
 def test_dispatch_rejects_unknown_service_enable(service_paths: ServicePaths) -> None:

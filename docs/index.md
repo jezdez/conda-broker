@@ -59,14 +59,14 @@ Start the broker, inspect state, and stop it again.
 Build a first service provider and a package cache service.
 :::
 
-:::{grid-item-card} {octicon}`tools` How-to Guides
+:::{grid-item-card} {octicon}`tools` How-to guides
 :link: how-to/index
 :link-type: doc
 
 Manage services, query status from plugins, inspect logs, and configure paths.
 :::
 
-:::{grid-item-card} {octicon}`terminal` CLI Reference
+:::{grid-item-card} {octicon}`terminal` CLI reference
 :link: reference/cli
 :link-type: doc
 

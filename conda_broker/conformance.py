@@ -7,7 +7,6 @@ import shutil
 import socket
 import tempfile
 import time
-import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from ipaddress import ip_address
@@ -295,14 +294,9 @@ class ServiceValidation:
             except ValueError:
                 loopback = False
         if loopback:
-            self.result.add("pass", name, "health endpoint is loopback", host=host)
+            self.result.add("pass", name, "host is loopback", host=host)
         else:
-            self.result.add(
-                "warn",
-                name,
-                "health endpoint is not obviously loopback",
-                host=host,
-            )
+            self.result.add("warn", name, "host is not obviously loopback", host=host)
 
 
 @dataclass
@@ -532,22 +526,13 @@ class ConformanceScenario:
         port = endpoint.get("port")
         if not isinstance(host, str) or not isinstance(port, int):
             return False
-        if protocol == "tcp":
-            try:
-                with socket.create_connection((host, port), timeout=1):
-                    return True
-            except OSError:
-                return False
-        if protocol == "http":
-            url = endpoint.get("url")
-            if not isinstance(url, str):
-                return False
-            try:
-                with urllib.request.urlopen(url, timeout=1) as response:
-                    return 200 <= response.status < 500
-            except OSError:
-                return False
-        return False
+        if protocol not in {"tcp", "http"}:
+            return False
+        try:
+            with socket.create_connection((host, port), timeout=1):
+                return True
+        except OSError:
+            return False
 
 
 @dataclass

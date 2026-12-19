@@ -9,7 +9,40 @@ import sys
 import venv
 from pathlib import Path
 
+import pytest
+
 from conda_broker import Broker
+from conda_broker.paths import ServicePaths
+
+
+def test_prefix_keeps_shared_directories_private(tmp_path):
+    shared = ServicePaths(tmp_path / "run" / "broker", tmp_path / "log" / "broker")
+
+    Broker.current(shared, prefix=tmp_path / "env").paths.ensure()
+
+    Broker.current(shared).paths.ensure()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory modes")
+def test_prefix_client_never_fails_on_construction(tmp_path):
+    shared = ServicePaths(tmp_path / "run", tmp_path / "log")
+    for path in (shared.runtime_dir, shared.log_dir):
+        path.mkdir(mode=0o755)
+        path.chmod(0o755)
+
+    broker = Broker.current(shared, prefix=tmp_path / "env")
+
+    assert broker.running() is False
+
+
+def test_prefix_inside_prefix_broker_selects_same_paths(tmp_path, monkeypatch):
+    shared = ServicePaths(tmp_path / "run", tmp_path / "log")
+    broker = Broker.current(shared, prefix=tmp_path / "env")
+    # A prefix broker hands its keyed directories to the services it starts.
+    monkeypatch.setenv("CONDA_BROKER_RUNTIME_DIR", str(broker.paths.runtime_dir))
+    monkeypatch.setenv("CONDA_BROKER_LOG_DIR", str(broker.paths.log_dir))
+
+    assert Broker.current(prefix=tmp_path / "env").paths == broker.paths
 
 
 def test_select_installation(tmp_path, service_paths, monkeypatch):

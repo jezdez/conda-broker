@@ -1,4 +1,4 @@
-# CLI Reference
+# CLI reference
 
 The standalone command is `cb`. The conda plugin exposes the same parser as
 `conda broker`.

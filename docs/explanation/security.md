@@ -25,7 +25,7 @@ The broker is local-first and user-scoped.
 - Orphan cleanup matches both PID and process creation time before sending a
   signal.
 
-Service specs are code, not untrusted configuration. Installing a provider
+The broker treats service specs as trusted code. Installing a provider
 plugin means trusting that package's Python code.
 
 The IPC token authenticates local broker commands; it does not add

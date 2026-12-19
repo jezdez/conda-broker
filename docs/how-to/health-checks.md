@@ -1,8 +1,8 @@
-# Configure Health Checks
+# Configure health checks
 
 Health checks control how the broker decides whether a process is healthy.
-They are observed by the broker monitor after a process starts and then at
-the configured interval.
+The broker monitor runs them after a process starts and then at the
+configured interval.
 
 ![health check demo](../../demos/health-check.gif)
 
@@ -13,10 +13,10 @@ the startup period expires. A passing check changes it to `healthy`. A
 failing check during `start_period_s` keeps the service in `starting`; a
 failing check after that period changes it to `unhealthy`.
 
-`cb start` is not a readiness gate. It returns after the process is started
-and the first health check may run shortly afterwards. Use `cb wait SERVICE`
-when a script needs a ready service, and `cb status SERVICE` to inspect the
-current health state.
+`cb start` does not wait for readiness. It returns after the process is
+started, and the first health check may run shortly afterwards. Use
+`cb wait SERVICE` when a script needs a ready service, and
+`cb status SERVICE` to inspect the current health state.
 
 When a check fails:
 
@@ -28,7 +28,7 @@ When a check fails:
 - The scheduled restart emits `service.restart_scheduled` with
   `data.reason == "health"`.
 
-## Process Health
+## Process health
 
 ```python
 HealthCheck(type="process")
@@ -36,7 +36,7 @@ HealthCheck(type="process")
 
 The process is healthy while the child process is still alive.
 
-## TCP Health
+## TCP health
 
 ```python
 HealthCheck(type="tcp", host="127.0.0.1", port=8765, interval_s=5, timeout_s=1)
@@ -50,22 +50,24 @@ If the service declares an endpoint, bind the check to that endpoint:
 HealthCheck(type="tcp", endpoint="default", interval_s=5, timeout_s=1)
 ```
 
-## HTTP Health
+## HTTP health
 
 ```python
 HealthCheck(type="http", url="http://127.0.0.1:8765/health")
 ```
 
 HTTP status codes from 200 through 399 are healthy. Client and server error
-responses are unhealthy.
+responses are unhealthy. HTTP checks connect directly and ignore proxy
+settings such as `HTTP_PROXY`.
 
-Endpoint-bound HTTP checks use the resolved endpoint URL:
+Endpoint-bound HTTP checks use the resolved endpoint URL, so the endpoint
+must declare `protocol="http"`:
 
 ```python
 HealthCheck(type="http", endpoint="default", interval_s=5, timeout_s=1)
 ```
 
-## Exec Health
+## Exec health
 
 ```python
 import sys
@@ -86,7 +88,7 @@ module commands, and keep timeouts short. Health check I/O runs outside the
 supervisor state lock, so status queries remain responsive while a check is
 in progress.
 
-## Startup Period
+## Startup period
 
 The default `start_period_s` is five seconds. During that period, failing
 checks do not restart the service. This matters for services that need a

@@ -27,9 +27,15 @@ Startup methods are explicit:
 
 `Broker.start()` starts the broker process and any services enabled for
 broker startup. `Broker.start_services()` and `Broker.service(NAME).start()`
-start named services explicitly. `Broker.start_services()` and
-`Broker.restart_services()` require at least one service name; they never
-interpret an empty list as "all services."
+start named services explicitly. `Broker.start_services()`,
+`Broker.stop_services()` and `Broker.restart_services()` require at least one
+service name; they never interpret an empty list as "all services." When the
+broker is stopped, `start_services()` and `restart_services()` reject unknown
+names before they launch it.
+
+`Broker.stop()` waits for the broker to stop its running services one after
+another, allowing each the largest declared grace period plus a few seconds
+on top of `timeout_s`.
 
 A multi-service start preflights service names, dependencies, and runtime
 availability. If a later process launch still fails, the supervisor stops

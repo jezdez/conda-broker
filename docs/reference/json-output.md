@@ -1,4 +1,4 @@
-# JSON Output
+# JSON output
 
 Commands that report state support `--json`. JSON output is intended for
 automation and remains separate from Rich human output.
@@ -42,11 +42,23 @@ automation and remains separate from Rich human output.
 }
 ```
 
-`cb start SERVICE --json` uses the same status rows and adds two ownership
-fields: `broker.started` says whether this command launched the broker, and
-the top-level `started` list contains requested services newly launched by
-this call. Context managers use those fields to avoid stopping pre-existing
-work.
+`cb start SERVICE --json` uses the same status rows and adds ownership
+fields: `broker.started` says whether this command launched the broker, the
+top-level `started` list contains requested services newly launched by this
+call, and `started_dependencies` maps each dependency this call launched to
+its `started_at` timestamp. Context managers use those fields to avoid
+stopping pre-existing work.
+
+## Stop
+
+`cb stop --json` without service names returns the broker state:
+
+```json
+{"broker": {"running": false, "stopping": true}}
+```
+
+`stopping` is `false` when the broker was not running. With service names,
+`cb stop` returns the `services` status rows of the stopped services.
 
 ## List
 
@@ -58,6 +70,7 @@ work.
       "summary": "Local conda package metadata cache",
       "source": "conda-package-cache",
       "runtime": "process",
+      "authenticated": false,
       "start_policy": "manual",
       "restart_policy": "on-failure",
       "health_check": {
@@ -132,11 +145,11 @@ entry reports `provider`, `phase`, `error`, and `error_type`.
 
 ## Wait
 
-`cb wait SERVICE --json` returns the same `services` status envelope as
-`cb status SERVICE`. The command exits zero only when the first service in
-the envelope has `ready: true`.
+`cb wait SERVICE --json` returns a `services` list with the same rows as
+`cb status SERVICE`, without the `broker` object. The command exits zero only
+when the first service in the list has `ready: true`.
 
-## Logs Follow
+## Following logs
 
 `cb logs SERVICE --follow --json` emits JSON Lines:
 
@@ -145,11 +158,11 @@ the envelope has `ready: true`.
 {"service": "package-cache", "line": "served numpy metadata"}
 ```
 
-## Events Follow
+## Following events
 
 `cb events --follow --json` emits one event object per line.
 
-## Development Harness
+## Development harness
 
 `cb dev validate`, `cb dev run`, and `cb dev test` return one
 `conformance` object. `cb dev report` returns a report object with a

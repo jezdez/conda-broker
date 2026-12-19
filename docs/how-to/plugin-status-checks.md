@@ -1,4 +1,4 @@
-# Query Status from Plugins
+# Query status from plugins
 
 Other conda plugins can use `Broker` to make runtime decisions. Query
 methods do not start the broker.

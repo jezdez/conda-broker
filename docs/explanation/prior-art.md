@@ -1,9 +1,9 @@
-# Prior Art
+# Prior art
 
 `conda-broker` overlaps with process managers, Procfile runners, and local
 developer service tools, but its integration point is different.
 
-## Honcho and Procfile Runners
+## Honcho and Procfile runners
 
 Honcho is a Python Procfile runner inspired by Foreman. It is useful for
 starting a set of processes together, but it is centered on a Procfile and a
@@ -30,8 +30,8 @@ Mirakuru is useful for test-time process orchestration. The broker needs a
 long-lived user service model, CLI oversight, persistent state, logs, and
 events.
 
-## Why Build the Broker Layer
+## Why build the broker layer
 
-The broker is not trying to replace system service managers. It is a conda
-plugin platform for conda-adjacent services that users can see and manage
-from conda tooling.
+The broker is a conda plugin platform for conda-adjacent services that users
+can see and manage from conda tooling. It does not try to replace system
+service managers.

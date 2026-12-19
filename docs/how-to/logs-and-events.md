@@ -1,4 +1,4 @@
-# Inspect Logs and Events
+# Inspect logs and events
 
 ![logs and events demo](../../demos/logs-events.gif)
 

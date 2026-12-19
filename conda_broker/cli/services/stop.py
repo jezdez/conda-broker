@@ -24,7 +24,7 @@ def execute_stop(args, *, console=None) -> int:
             if service.name in selected
         ]
     elif broker.running():
-        payload = broker.stop()
+        payload = {"broker": {"running": False, **broker.stop(timeout_s=args.timeout)}}
     else:
         payload = {"broker": {"running": False, "stopping": False}}
     BrokerConsole(console).emit(args, payload)

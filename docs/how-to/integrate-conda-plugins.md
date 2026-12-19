@@ -1,4 +1,4 @@
-# Integrate Conda Plugins
+# Integrate conda plugins
 
 Use broker when a conda plugin benefits from preserving expensive runtime
 state between commands. Keep ordinary validation, parsing, and one-shot
@@ -12,7 +12,7 @@ describe the host plugin system: packages register a module under
 shows the common shapes: subcommands, solver hooks, auth helpers, telemetry,
 channel tooling, environment specs, and environment/project helpers.
 
-## Choose the Integration Shape
+## Choose the integration shape
 
 Broker is a good fit when the plugin has one of these properties:
 
@@ -21,7 +21,7 @@ Broker is a good fit when the plugin has one of these properties:
 - It has a background watcher or indexer that users should be able to inspect.
 - It needs a shared local endpoint that several CLI commands can reuse.
 
-Broker is usually not worth it when the plugin is just a pure subcommand, a
+Broker is usually not worth it when the plugin is a pure subcommand, a
 small guardrail hook, or a fast formatter.
 
 From the current catalogue, these are the useful patterns:
@@ -38,7 +38,7 @@ From the current catalogue, these are the useful patterns:
 | Pure example or tree subcommands | `conda-tree`, `random-walk`, `conda-random-subcommand` | Do nothing unless profiling shows repeated commands need a warm helper process. |
 | Browser/runtime-specific plugins | `conda-wasm` | Treat broker as host-only. Do not assume it exists inside restricted runtimes such as Emscripten. |
 
-## Keep Broker Optional
+## Keep broker optional
 
 Do not make every user install or start broker just because your plugin can
 use it. Keep the conda plugin entry point lean, and put broker-specific
@@ -104,7 +104,7 @@ def conda_broker_services():
     )
 ```
 
-## Use a Ready Service Opportunistically
+## Use a ready service opportunistically
 
 Plugin hooks that run during `conda install`, `conda create`, or `conda
 update` should not silently start broker. They can query state and fall back:
@@ -132,13 +132,11 @@ def maybe_use_helper(request):
 ```
 
 Observability must not turn an optional fast path into a failed conda command
-when the runtime directory is unavailable.
+when the runtime directory is unavailable, so the example ignores
+`OSError` and `CondaBrokerError` from `emit_event()`. Users who never
+enabled the service still get the original plugin behavior.
 
-That pattern keeps the integration invisible when it works and boring when it
-does not. Users who never enabled the service still get the original plugin
-behavior.
-
-## Add Plugin CLI Status
+## Add plugin CLI status
 
 Plugin CLIs should expose a status or doctor command when the broker service
 materially affects behavior. Use `Service.check()` so the command can render
@@ -290,7 +288,7 @@ Avoid starting broker from `conda_pre_commands()` or `conda_post_commands()`.
 Those hooks run during ordinary conda operations and should keep using the
 opportunistic query-and-fallback pattern.
 
-## Document It for Users
+## Document it for users
 
 User docs for optional broker integration should answer these questions:
 
@@ -320,9 +318,9 @@ Manage the service with:
     conda my-plugin services logs
 ```
 
-## Avoid Surprises
+## Avoid surprises
 
-Follow these rules for seamless integration:
+Follow these rules:
 
 - Query methods are safe in conda hooks: `service.check()`,
   `service.status()`, `service.running()`, `service.ready()`, and

@@ -9,12 +9,19 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
 
     from ..models import CondaService
 
 
 class ProcessRuntime:
     """Start and stop services as local child processes."""
+
+    # Services without their own cwd start here, not in the caller's cwd.
+    cwd: Path | None = None
+
+    def __init__(self, *, cwd: Path | None = None) -> None:
+        self.cwd = cwd
 
     def start(
         self,
@@ -30,7 +37,7 @@ class ProcessRuntime:
         if os.name != "nt":
             return subprocess.Popen(
                 spec.argv,
-                cwd=spec.cwd,
+                cwd=spec.cwd or self.cwd,
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -40,7 +47,7 @@ class ProcessRuntime:
         creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         return subprocess.Popen(
             spec.argv,
-            cwd=spec.cwd,
+            cwd=spec.cwd or self.cwd,
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -51,16 +58,13 @@ class ProcessRuntime:
     def stop(self, process: subprocess.Popen[bytes], service: CondaService) -> None:
         spec = service.merged_process()
         if os.name != "nt":
-            try:
-                os.killpg(process.pid, spec.signal_number)
-                return
-            except ProcessLookupError:
-                return
+            self.signal_group(process, spec.signal_number)
+            return
         if process.poll() is not None:
             return
         if spec.stop_signal.upper() in {"BREAK", "CTRL_BREAK_EVENT", "SIGBREAK"}:
             try:
-                process.send_signal(spec.signal_number)
+                process.send_signal(signal.CTRL_BREAK_EVENT)
                 return
             except (AttributeError, ValueError, OSError):
                 pass
@@ -71,11 +75,8 @@ class ProcessRuntime:
 
     def kill(self, process: subprocess.Popen[bytes]) -> None:
         if os.name != "nt":
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-                return
-            except ProcessLookupError:
-                return
+            self.signal_group(process, signal.SIGKILL)
+            return
         if process.poll() is not None:
             return
         self.taskkill(process.pid, force=True)
@@ -93,6 +94,17 @@ class ProcessRuntime:
         except PermissionError:
             return True
         return True
+
+    @staticmethod
+    def signal_group(process: subprocess.Popen[bytes], signum: int) -> None:
+        try:
+            os.killpg(process.pid, signum)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            # macOS refuses to signal a group whose only member is an unreaped zombie.
+            if process.poll() is None:
+                raise
 
     @staticmethod
     def taskkill(pid: int, *, force: bool) -> bool:

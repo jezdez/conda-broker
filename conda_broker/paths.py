@@ -111,7 +111,8 @@ class ServicePaths:
     def ensure(self) -> None:
         for path in (self.runtime_dir, self.log_dir):
             try:
-                path.mkdir(parents=True)
+                # Create it private so a concurrent ensure() never sees 0755.
+                path.mkdir(mode=0o700, parents=True)
                 path.chmod(0o700)
             except FileExistsError:
                 pass
@@ -150,6 +151,8 @@ class ServicePaths:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(text)
+                stream.flush()
+                os.fsync(stream.fileno())
             self.secure(tmp)
             tmp.replace(path)
         except Exception:
@@ -167,7 +170,6 @@ class ServicePaths:
             return None
         previous = path.with_name(f"{path.name}.1")
         try:
-            previous.unlink(missing_ok=True)
             path.replace(previous)
         except OSError:
             return None

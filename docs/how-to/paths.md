@@ -1,4 +1,4 @@
-# Configure Paths
+# Configure paths
 
 By default, runtime and log data live under conda's application namespace:
 
@@ -15,7 +15,7 @@ Path resolution uses this precedence:
 3. Conda settings.
 4. Platform defaults.
 
-## CLI Overrides
+## CLI overrides
 
 ```bash
 cb --runtime-dir /tmp/conda-broker-runtime --log-dir /tmp/conda-broker-logs status
@@ -46,6 +46,8 @@ snapshot = broker.status()
 
 Each prefix gets a subdirectory under both resolved directories, including
 explicit overrides. The name comes from a hash of the resolved prefix path.
+Services of a prefix broker already get that subdirectory, so selecting the
+same prefix from inside one reaches the same broker.
 An offline list or status query runs provider discovery with the selected
 Python and leaves the broker stopped. Choose an installation you trust
 because discovery imports its installed providers.
@@ -53,14 +55,14 @@ because discovery imports its installed providers.
 Prefix selection does not run activation scripts. Run provider development
 commands with the installation's own `cb dev` in its activated environment.
 
-## Environment Variables
+## Environment variables
 
 ```bash
 export CONDA_BROKER_RUNTIME_DIR=/tmp/conda-broker-runtime
 export CONDA_BROKER_LOG_DIR=/tmp/conda-broker-logs
 ```
 
-## Conda Settings
+## Conda settings
 
 `conda-broker` registers these settings:
 

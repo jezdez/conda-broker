@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,24 +12,32 @@ from ..exceptions import CondaBrokerError
 if TYPE_CHECKING:
     from rich.console import Console
 
+MAX_NUMBER = 1_000_000
+
+
+def positive_int(value: str) -> int:
+    """Parse a count between 1 and ``MAX_NUMBER``."""
+    parsed = int(value)
+    if not 1 <= parsed <= MAX_NUMBER:
+        raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_NUMBER}")
+    return parsed
+
+
+def positive_float(value: str) -> float:
+    """Parse seconds greater than 0 and at most ``MAX_NUMBER`` (rejects nan)."""
+    parsed = float(value)
+    if not 0 < parsed <= MAX_NUMBER:
+        raise argparse.ArgumentTypeError(
+            f"must be greater than 0 and at most {MAX_NUMBER}"
+        )
+    return parsed
+
 
 @dataclass
 class BrokerCLI:
     """Configure and dispatch the broker command line."""
 
     console: Console | None = None
-
-    def positive_int(self, value: str) -> int:
-        parsed = int(value)
-        if parsed < 1:
-            raise argparse.ArgumentTypeError("must be at least 1")
-        return parsed
-
-    def positive_float(self, value: str) -> float:
-        parsed = float(value)
-        if not isfinite(parsed) or parsed <= 0:
-            raise argparse.ArgumentTypeError("must be finite and greater than 0")
-        return parsed
 
     def add_common_options(
         self,
@@ -93,7 +100,7 @@ class BrokerCLI:
         )
         start_parser.add_argument(
             "--timeout",
-            type=self.positive_float,
+            type=positive_float,
             default=5.0,
             help="Seconds to wait for broker startup.",
         )
@@ -105,6 +112,13 @@ class BrokerCLI:
             nargs="*",
             help="Services to stop. Omit to stop all services and the broker.",
         )
+        stop_parser.add_argument(
+            "--timeout",
+            type=positive_float,
+            default=30.0,
+            help="Seconds to wait for the broker to shut down when no services "
+            "are named, on top of the time each running service may take to stop.",
+        )
 
         restart_parser = sub.add_parser(
             "restart", help="Restart services or the broker."
@@ -113,9 +127,9 @@ class BrokerCLI:
         restart_parser.add_argument("services", nargs="*", help="Services to restart.")
         restart_parser.add_argument(
             "--timeout",
-            type=self.positive_float,
+            type=positive_float,
             default=5.0,
-            help="Seconds to wait for broker startup.",
+            help="Seconds to wait for the broker to stop and to start.",
         )
 
         status_parser = sub.add_parser("status", help="Show broker and service status.")
@@ -135,7 +149,7 @@ class BrokerCLI:
         wait_parser.add_argument("service")
         wait_parser.add_argument(
             "--timeout",
-            type=self.positive_float,
+            type=positive_float,
             default=30.0,
             help="Seconds to wait for service readiness.",
         )
@@ -149,7 +163,7 @@ class BrokerCLI:
         logs_parser = sub.add_parser("logs", help="Show service logs.")
         self.add_common_options(logs_parser, suppress_defaults=True)
         logs_parser.add_argument("service")
-        logs_parser.add_argument("--lines", type=self.positive_int, default=50)
+        logs_parser.add_argument("--lines", type=positive_int, default=50)
         logs_parser.add_argument("--previous", action="store_true", default=False)
         logs_parser.add_argument("--follow", "-f", action="store_true", default=False)
 
@@ -169,7 +183,7 @@ class BrokerCLI:
 
         events_parser = sub.add_parser("events", help="Show broker events.")
         self.add_common_options(events_parser, suppress_defaults=True)
-        events_parser.add_argument("--lines", type=self.positive_int, default=50)
+        events_parser.add_argument("--lines", type=positive_int, default=50)
         events_parser.add_argument("--follow", "-f", action="store_true", default=False)
 
         doctor_parser = sub.add_parser("doctor", help="Check conda-broker setup.")
@@ -194,13 +208,13 @@ class BrokerCLI:
         dev_run.add_argument("service")
         dev_run.add_argument(
             "--duration",
-            type=self.positive_float,
+            type=positive_float,
             default=3.0,
             help="Seconds to observe the running service.",
         )
         dev_run.add_argument(
             "--timeout",
-            type=self.positive_float,
+            type=positive_float,
             default=5.0,
             help="Seconds to wait for each lifecycle transition.",
         )
@@ -222,7 +236,7 @@ class BrokerCLI:
         )
         dev_test.add_argument(
             "--timeout",
-            type=self.positive_float,
+            type=positive_float,
             default=5.0,
             help="Seconds to wait for each lifecycle transition.",
         )
@@ -240,7 +254,7 @@ class BrokerCLI:
         dev_report.add_argument("service")
         dev_report.add_argument(
             "--timeout",
-            type=self.positive_float,
+            type=positive_float,
             default=5.0,
             help="Seconds to wait for each lifecycle transition.",
         )
@@ -303,6 +317,8 @@ class BrokerCLI:
                 case _:
                     raise CondaBrokerError(f"Unknown broker command: {args.subcmd}")
             return int(execute(args, console=self.console) or 0)
+        except KeyboardInterrupt:
+            return 130
         except (CondaBrokerError, OSError) as exc:
             from rich.console import Console
 
