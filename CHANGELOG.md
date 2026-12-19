@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Python 3.15 support, tested in CI on Linux, macOS and Windows.
 - `cb start SERVICE --wait` starts the services and waits until they are
   ready, like `cb wait`, and exits with status 1 if one is not ready in
   time. With `--wait`, `--timeout` defaults to 30 seconds per service.

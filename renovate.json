@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["github-actions", "pixi"],
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "Update the pinned actions together once a week, after a week's wait.",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions",
+      "schedule": ["before 4am on monday"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Each test feature pins one Python version on purpose.",
+      "matchManagers": ["pixi"],
+      "matchPackageNames": ["python"],
+      "enabled": false
+    }
+  ]
+}
