@@ -528,18 +528,38 @@ class ServiceSupervisor:
     def start_services_with_ownership(
         self,
         names: Iterable[str],
-    ) -> tuple[list[ServiceStatus], list[str]]:
+    ) -> tuple[list[ServiceStatus], list[str], dict[str, str]]:
         """Start services and report which requested services were launched."""
         targets = list(names)
         with self._lock:
-            already_running = {name for name in targets if self.is_running(name)}
+            already_running = {
+                name for name, item in self._managed.items() if item.running
+            }
             statuses = self.start_services(targets)
+            dependencies = {
+                name: item.started_at
+                for name, item in self._managed.items()
+                if name not in already_running and name not in targets
+            }
         started = [
             status.name
             for status in statuses
             if status.running and status.name not in already_running
         ]
-        return statuses, started
+        return statuses, started, dependencies
+
+    def release_dependencies(self, launches: dict[str, str]) -> None:
+        """Release temporary dependencies after their consumers have stopped."""
+        for name, started_at in reversed(launches.items()):
+            with self._lock:
+                managed = self._managed.get(name)
+                if managed is None or managed.started_at != started_at:
+                    continue
+                consumers = (self._managed.keys() | self._pending.keys()) - {name}
+                if any(s.name == name for s in self.registry.startup_order(consumers)):
+                    continue
+                managed.stop_reason = "user"
+            self.stop_services([name])
 
     def stop_services(
         self, names: Iterable[str] | None = None, *, started_at: str | None = None

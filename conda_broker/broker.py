@@ -295,11 +295,17 @@ class BrokerServer:
             names = rpc.service_names()
             if not names:
                 raise ServiceValidationError("Choose at least one service to start")
-            statuses, started = self.supervisor.start_services_with_ownership(names)
+            statuses, started, dependencies = (
+                self.supervisor.start_services_with_ownership(names)
+            )
             return {
                 "services": [status.to_dict() for status in statuses],
                 "started": started,
+                "started_dependencies": dependencies,
             }
+        if method == "release_dependencies":
+            self.supervisor.release_dependencies(params["launches"])
+            return {}
         if method == "stop_services":
             names = rpc.service_names(optional=True)
             statuses = self.supervisor.stop_services(

@@ -124,6 +124,48 @@ def test_dispatch_wait_service_reports_ready(
         broker.supervisor.shutdown()
 
 
+@pytest.mark.parametrize(
+    "existing,shared", [(False, False), (True, False), (False, True)]
+)
+def test_context_releases_only_unused_dependencies(
+    monkeypatch, service_paths, existing, shared
+):
+    from dataclasses import replace
+
+    from conda_broker import Broker
+    from conda_broker.ipc import IpcClient
+
+    base = _sleeping_service()
+    registry = ServiceRegistry(
+        [
+            base,
+            replace(base, name="web", dependencies=(base.name,)),
+            replace(base, name="other", dependencies=(base.name,)),
+        ]
+    )
+    monkeypatch.setattr(ServiceRegistry, "discover", classmethod(lambda cls: registry))
+    server = BrokerServer(service_paths)
+
+    def call(self, method, params=None, **kwargs):
+        return server.dispatch(
+            {"token": server.token, "method": method, "params": params}
+        )
+
+    monkeypatch.setattr(IpcClient, "call", call)
+    broker = Broker.current(service_paths)
+    try:
+        if existing:
+            broker.start_services(base.name)
+        with broker.service("web").started():
+            assert server.supervisor.is_running(base.name)
+            if shared:
+                broker.start_services("other")
+        assert not server.supervisor.is_running("web")
+        assert server.supervisor.is_running(base.name) == (existing or shared)
+    finally:
+        server.supervisor.shutdown()
+
+
 def test_dispatch_rejects_unknown_service_enable(service_paths: ServicePaths) -> None:
     broker = BrokerServer(service_paths)
 

@@ -59,7 +59,8 @@ with Broker.current().service("package-cache").started(wait=True) as service:
 or service was already running before entering the `with` block, it is left
 running on exit. `service.started(wait=True)` raises
 `ServiceNotReadyError` if readiness is not reached, then cleans up anything
-the context started.
+the context started. Dependencies that the context started are released in
+reverse launch order unless another running or restarting service needs them.
 
 Plugin status commands can render a compact service report without starting
 anything:

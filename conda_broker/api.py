@@ -694,6 +694,7 @@ class ServiceContext:
     stop_timeout_s: float = 5.0
     _instance_id: str | None = field(default=None, init=False)
     _started_at: str | None = field(default=None, init=False)
+    _dependencies: dict[str, str] = field(default_factory=dict, init=False)
 
     def __enter__(self) -> Service:
         self.service.broker.validate_timeout(self.timeout_s)
@@ -705,6 +706,7 @@ class ServiceContext:
         self._started_at = None
         try:
             snapshot = self.service.start(timeout_s=self.timeout_s)
+            self._dependencies = snapshot.raw.get("started_dependencies", {})
             started = snapshot.raw.get("started", [])
             if self.service.name in started and snapshot.services:
                 self._started_at = snapshot.services[0].started_at
@@ -728,6 +730,11 @@ class ServiceContext:
             if self._started_at:
                 with suppress(BrokerNotRunningError):
                     self.service.stop(started_at=self._started_at)
+            if self._dependencies:
+                with suppress(BrokerNotRunningError):
+                    self.service.broker.ipc.call(
+                        "release_dependencies", {"launches": self._dependencies}
+                    )
         finally:
             if self._instance_id and self.service.broker.running():
                 self.service.broker.stop(
