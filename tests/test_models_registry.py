@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import signal
+
 import pluggy
 import pytest
 
@@ -126,6 +129,24 @@ def test_invalid_runtime_name_raises() -> None:
 def test_process_rejects_unknown_stop_signal() -> None:
     with pytest.raises(ValueError, match="Unknown process stop signal"):
         ProcessSpec(argv=("python", "-V"), stop_signal="NOT_A_SIGNAL")
+
+
+@pytest.mark.parametrize(
+    "name", ["HUP", "SIGHUP", "BREAK", "SIGBREAK", "CTRL_BREAK_EVENT"]
+)
+def test_process_stop_signal_names_load_on_every_os(monkeypatch, name: str) -> None:
+    # Windows has no SIGHUP and POSIX has no SIGBREAK; specs must load anyway.
+    for missing in ("SIGHUP", "SIGBREAK", "CTRL_BREAK_EVENT"):
+        monkeypatch.delattr(signal, missing, raising=False)
+
+    ProcessSpec(argv=("python", "-V"), stop_signal=name)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signal mapping")
+def test_break_stop_signal_sends_sigterm_on_posix() -> None:
+    spec = ProcessSpec(argv=("python", "-V"), stop_signal="BREAK")
+
+    assert spec.signal_number == signal.SIGTERM
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), 0, -1])
