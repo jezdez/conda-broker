@@ -1,4 +1,4 @@
-# Plugin Discovery
+# Plugin discovery
 
 `conda-broker` owns its provider API. Providers register under the
 `conda_broker` entry point group, not under conda's hook namespace.
@@ -12,8 +12,8 @@
 hookspecs, loads provider entry points, calls `conda_broker_services()`, and
 stores validated `CondaService` objects keyed by service name.
 
-That shape keeps the pluggy mechanics available where they are useful while
-also giving the rest of the broker a direct service catalog:
+The registry keeps the pluggy mechanics available where they are useful and
+gives the rest of the broker a direct service catalog:
 
 ```python
 registry.names()

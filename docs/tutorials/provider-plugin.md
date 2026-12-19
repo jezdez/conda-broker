@@ -1,11 +1,11 @@
-# Build a Provider Plugin
+# Build a provider plugin
 
 A provider plugin is any installed Python package that publishes
 `conda_broker_services()` under the `conda_broker` entry point group.
 
 ![provider plugin demo](../../demos/provider-plugin.gif)
 
-## Project Metadata
+## Project metadata
 
 ```toml
 [project]
@@ -16,7 +16,7 @@ dependencies = ["conda-broker"]
 "conda-my-provider" = "conda_my_provider.broker"
 ```
 
-## Service Definition
+## Service definition
 
 ```python
 import sys
@@ -50,7 +50,7 @@ def conda_broker_services():
     )
 ```
 
-## Query Status from the Provider
+## Query status from the provider
 
 Provider code can decide whether to use the long-running path:
 
@@ -71,7 +71,7 @@ Readiness and endpoint queries never start the broker. Use
 `Broker.start()`, `service.start()`, or `service.wait(start=True)` only for
 explicit user-driven startup.
 
-## Validate the Provider Service
+## Validate the provider service
 
 Run the conformance harness before relying on the service from another
 plugin:

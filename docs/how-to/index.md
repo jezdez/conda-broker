@@ -2,7 +2,7 @@
 orphan: true
 ---
 
-# How-to Guides
+# How-to guides
 
 Task-focused guides for operating and integrating `conda-broker`.
 

@@ -1,4 +1,4 @@
-# JSON Output
+# JSON output
 
 Commands that report state support `--json`. JSON output is intended for
 automation and remains separate from Rich human output.
@@ -136,7 +136,7 @@ entry reports `provider`, `phase`, `error`, and `error_type`.
 `cb status SERVICE`. The command exits zero only when the first service in
 the envelope has `ready: true`.
 
-## Logs Follow
+## Following logs
 
 `cb logs SERVICE --follow --json` emits JSON Lines:
 
@@ -145,11 +145,11 @@ the envelope has `ready: true`.
 {"service": "package-cache", "line": "served numpy metadata"}
 ```
 
-## Events Follow
+## Following events
 
 `cb events --follow --json` emits one event object per line.
 
-## Development Harness
+## Development harness
 
 `cb dev validate`, `cb dev run`, and `cb dev test` return one
 `conformance` object. `cb dev report` returns a report object with a

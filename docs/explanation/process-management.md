@@ -1,4 +1,4 @@
-# Process Management
+# Process management
 
 The local runtime uses Python's standard library process tools.
 

@@ -1,4 +1,4 @@
-# Filesystem Layout
+# Filesystem layout
 
 Runtime data defaults to `platformdirs.user_runtime_dir("conda") / "broker"`:
 

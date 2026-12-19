@@ -1,10 +1,10 @@
-# Expose Service Endpoints
+# Expose service endpoints
 
 Endpoint declarations tell users and other plugins how to talk to a running
-service. They also give the broker a concrete readiness contract: the process
-is not merely alive, it has become usable.
+service. They also give the broker a concrete readiness contract: a ready
+service has become usable, which is a stronger signal than a live process.
 
-## Declare an Endpoint
+## Declare an endpoint
 
 Use `EndpointSpec` on the service:
 
@@ -37,7 +37,7 @@ CondaService(
 When `port` is omitted, the broker allocates a free local port when the
 service starts. It injects that port into the child process before launch.
 
-## Read Endpoint Environment Variables
+## Read endpoint environment variables
 
 Every endpoint receives automatic environment variables:
 
@@ -58,7 +58,7 @@ variables. The example above sets `PORT` and `SERVICE_URL`.
 IPv6 endpoint URLs use bracketed hosts, for example
 `http://[::1]:8765/health`.
 
-## Bind Health Checks to Endpoints
+## Bind health checks to endpoints
 
 Endpoint-bound health checks avoid duplicating host and port values:
 
@@ -74,10 +74,10 @@ before failed probes become restart triggers.
 Use `start_period_s=0` for services where an immediate failed health check
 should restart the process.
 
-## Wait for Readiness
+## Wait for readiness
 
-`cb start` starts processes; it is not a readiness gate. Use `cb wait` when a
-script needs the service to be usable:
+`cb start` starts processes but does not wait for readiness. Use `cb wait`
+when a script needs the service to be usable:
 
 ```bash
 cb start my-provider.api
@@ -94,7 +94,7 @@ cb wait my-provider.api --start --timeout 15
 `ready=true`. It exits non-zero if the service stops, fails, or never becomes
 ready before the timeout.
 
-## Inspect Endpoints
+## Inspect endpoints
 
 Use `cb endpoint` to see the resolved endpoint:
 
@@ -113,7 +113,7 @@ port. It must release those sockets before the child can bind. Another process
 can still claim a port in that short interval, so services should exit on bind
 failure and let restart policy retry with a new allocation.
 
-## Query from Another Plugin
+## Query from another plugin
 
 Runtime decisions should use query helpers. They do not start the broker.
 

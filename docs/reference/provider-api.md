@@ -18,7 +18,7 @@ validated service catalog.
    :members:
 ```
 
-### Health Checks
+### Health checks
 
 `HealthCheck` supports four `type` values:
 
@@ -125,7 +125,7 @@ This feature lets the provider reject callers that lack the credential.
 Any client with the user's broker management token can retrieve service
 tokens. It does not isolate programs running as the same user.
 
-### Runtimes and Processes
+### Runtimes and processes
 
 Runtime names are open identifiers so future provider models remain
 discoverable. The installed broker currently activates only

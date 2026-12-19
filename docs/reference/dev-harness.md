@@ -1,4 +1,4 @@
-# Development Harness
+# Development harness
 
 `cb dev` is for provider authors. It never uses the user's normal broker
 process. Runtime state and logs are created under a temporary workspace for
@@ -15,7 +15,7 @@ each run unless `--keep` is used.
   verify restart policy.
 - `cb dev report SERVICE`: run validation, smoke, health, and crash checks.
 
-## Check Status
+## Check status
 
 Each check has one of these statuses:
 
@@ -27,7 +27,7 @@ Each check has one of these statuses:
 
 Warnings do not make the report fail. Failures do.
 
-## JSON Shape
+## JSON shape
 
 Single-result commands return:
 

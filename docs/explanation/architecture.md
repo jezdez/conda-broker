@@ -11,12 +11,12 @@
 5. `ServiceSupervisor` resolves endpoints, starts, stops, observes,
    restarts, and reports child processes.
 
-Application behavior belongs to those objects rather than module-level helper
-collections. `BrokerLease` owns single-instance files and lock lifetime,
-`BrokerRequest` owns RPC authentication and normalization, `ManagedProcess`
-owns one child lifecycle, and `BrokerConsole` owns all Rich and JSON rendering.
-The remaining module-level functions are adapters required by conda hooks,
-argparse command dispatch, and Python entry points.
+Application behavior lives in these objects and a few smaller ones:
+`BrokerLease` owns single-instance files and lock lifetime, `BrokerRequest`
+owns RPC authentication and normalization, `ManagedProcess` owns one child
+lifecycle, and `BrokerConsole` owns all Rich and JSON rendering. The only
+module-level functions left are adapters required by conda hooks, argparse
+command dispatch, and Python entry points.
 
 ```{mermaid}
 flowchart LR
