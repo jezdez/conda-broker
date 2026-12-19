@@ -52,6 +52,13 @@ def test_plugin_service_commands_reject_foreign_service() -> None:
         parser.parse_args(["services", "status", "other.api"])
 
 
+def test_plugin_services_preserve_global_json():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--json", action="store_true")
+    BrokerServiceCommands(("example",)).configure_parser(parser)
+    assert parser.parse_args(["--json", "services", "status"]).json is True
+
+
 def test_plugin_service_commands_can_be_mounted_directly() -> None:
     commands = BrokerServiceCommands(("plugin.api",))
     parser = argparse.ArgumentParser(prog="conda my-plugin")
