@@ -8,6 +8,9 @@ from .common import BrokerConsole
 
 def execute_logs(args, *, console=None) -> int:
     logs = LogManager(args.broker.paths)
+    if not logs.path_for(args.service).exists():
+        # Without a log, a typo and a service that never ran look the same.
+        args.broker.status(args.service)
     output = BrokerConsole(console)
     if args.follow:
         for line in logs.follow(

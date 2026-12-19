@@ -12,6 +12,7 @@ from rich.console import Console
 from conda_broker import Broker, BrokerState, StatusSnapshot
 from conda_broker.cli.main import execute_broker, generate_broker_parser
 from conda_broker.cli.services.common import BrokerConsole
+from conda_broker.exceptions import UnknownServiceError
 from conda_broker.models import ServiceStatus
 
 
@@ -215,6 +216,42 @@ def test_status_shows_only_the_named_services(
     assert [service["name"] for service in services] == ["api", "worker"]
 
     assert execute_broker(parser.parse_args(["status", "api", "typo", *paths])) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "Unknown service: typo"
+
+
+def test_logs_rejects_an_unknown_service_without_a_log(
+    monkeypatch, service_paths, capsys
+) -> None:
+    def status(self: Broker, service: str | None = None) -> StatusSnapshot:
+        if service != "heartbeat":
+            raise UnknownServiceError(f"Unknown service: {service}")
+        return StatusSnapshot()
+
+    monkeypatch.setattr(Broker, "status", status)
+    # A service whose provider was removed keeps its old log readable.
+    (service_paths.log_dir / "removed.log").write_text("last words\n")
+    parser = generate_broker_parser()
+
+    def logs(service: str) -> int:
+        return execute_broker(
+            parser.parse_args(
+                [
+                    "logs",
+                    service,
+                    "--json",
+                    "--runtime-dir",
+                    str(service_paths.runtime_dir),
+                    "--log-dir",
+                    str(service_paths.log_dir),
+                ]
+            )
+        )
+
+    assert logs("removed") == 0
+    assert json.loads(capsys.readouterr().out)["lines"] == ["last words"]
+    assert logs("heartbeat") == 0
+    assert json.loads(capsys.readouterr().out)["lines"] == []
+    assert logs("typo") == 1
     assert json.loads(capsys.readouterr().out)["error"] == "Unknown service: typo"
 
 
