@@ -14,9 +14,11 @@
 Application behavior lives in these objects and a few smaller ones:
 `BrokerLease` owns single-instance files and lock lifetime, `BrokerRequest`
 owns RPC authentication and normalization, `ManagedProcess` owns one child
-lifecycle, and `BrokerConsole` owns all Rich and JSON rendering. Most
-module-level functions are adapters required by conda hooks, argparse
-command dispatch, and Python entry points.
+lifecycle, `BrokerConsole` owns all Rich and JSON rendering, and
+`LineReader` joins log lines split across writes and files. Value types
+such as `ServiceName`, `ServiceNames`, `Timeout` and `Environment` check
+their input when they are built. The only module-level functions are
+adapters that plugin hooks, argparse, entry points and lazy imports require.
 
 ```{mermaid}
 flowchart LR

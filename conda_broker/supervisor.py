@@ -53,56 +53,43 @@ class EndpointBindings:
             for endpoint in service.endpoints:
                 port = endpoint.port
                 if port is None:
-                    reservation = cls.reserve_port(endpoint.host)
+                    # Hold a free port, without listening, until the service binds it.
+                    error: OSError | None = None
+                    for family, kind, proto, _, address in socket.getaddrinfo(
+                        endpoint.host, 0, type=socket.SOCK_STREAM
+                    ):
+                        reservation = socket.socket(family, kind, proto)
+                        try:
+                            reservation.bind(address)
+                            break
+                        except OSError as exc:
+                            error = exc
+                            reservation.close()
+                    else:
+                        raise OSError(
+                            f"Could not allocate a local port for {endpoint.host!r}"
+                        ) from error
                     reservations.append(reservation)
                     port = int(reservation.getsockname()[1])
                 resolved = endpoint.resolve(port=port)
                 endpoints[endpoint.name] = resolved
-                environment.update(cls.endpoint_environment(endpoint.name, resolved))
-                if endpoint.port_env and resolved.port is not None:
-                    environment[endpoint.port_env] = str(resolved.port)
-                if endpoint.url_env and resolved.url is not None:
-                    environment[endpoint.url_env] = resolved.url
+                slug = ServiceName(endpoint.name).environment_slug
+                prefix = f"CONDA_BROKER_ENDPOINT_{slug}"
+                environment[f"{prefix}_HOST"] = resolved.host
+                environment[f"{prefix}_PROTOCOL"] = resolved.protocol
+                if resolved.port is not None:
+                    environment[f"{prefix}_PORT"] = str(resolved.port)
+                    if endpoint.port_env:
+                        environment[endpoint.port_env] = str(resolved.port)
+                if resolved.url is not None:
+                    environment[f"{prefix}_URL"] = resolved.url
+                    if endpoint.url_env:
+                        environment[endpoint.url_env] = resolved.url
         except Exception:
             for reservation in reservations:
                 reservation.close()
             raise
         return cls(endpoints, environment, reservations)
-
-    @staticmethod
-    def reserve_port(host: str) -> socket.socket:
-        error: OSError | None = None
-        for family, socktype, proto, _, address in socket.getaddrinfo(
-            host,
-            0,
-            type=socket.SOCK_STREAM,
-        ):
-            reservation = socket.socket(family, socktype, proto)
-            try:
-                reservation.bind(address)
-            except OSError as exc:
-                error = exc
-                reservation.close()
-                continue
-            return reservation
-        raise OSError(f"Could not allocate a local port for {host!r}") from error
-
-    @staticmethod
-    def endpoint_environment(
-        name: str,
-        endpoint: EndpointStatus,
-    ) -> dict[str, str]:
-        slug = ServiceName(name).environment_slug
-        prefix = f"CONDA_BROKER_ENDPOINT_{slug}"
-        environment = {
-            f"{prefix}_HOST": endpoint.host,
-            f"{prefix}_PROTOCOL": endpoint.protocol,
-        }
-        if endpoint.port is not None:
-            environment[f"{prefix}_PORT"] = str(endpoint.port)
-        if endpoint.url is not None:
-            environment[f"{prefix}_URL"] = endpoint.url
-        return environment
 
     def release(self) -> None:
         for reservation in self.reservations:
@@ -420,49 +407,40 @@ class ServiceSupervisor:
         self._stop = threading.Event()
         self._monitor: threading.Thread | None = None
 
-    @staticmethod
-    def matching_process(record: dict[str, object]) -> psutil.Process | None:
-        try:
-            pid = int(str(record["pid"]))
-            create_time = float(str(record["create_time"]))
-            process = psutil.Process(pid)
-            if abs(process.create_time() - create_time) > 0.01:
-                return None
-            return process
-        except (KeyError, TypeError, ValueError, psutil.Error):
-            return None
-
-    @staticmethod
-    def terminate_process_tree(process: psutil.Process) -> None:
-        try:
-            processes = [*process.children(recursive=True), process]
-        except psutil.Error:
-            processes = [process]
-        for candidate in processes:
-            try:
-                candidate.terminate()
-            except psutil.Error:
-                pass
-        _, alive = psutil.wait_procs(processes, timeout=2)
-        for candidate in alive:
-            try:
-                candidate.kill()
-            except psutil.Error:
-                pass
-        _, alive = psutil.wait_procs(alive, timeout=2)
-        if alive:
-            pids = ", ".join(str(candidate.pid) for candidate in alive)
-            raise RuntimeError(f"Could not terminate stale service processes: {pids}")
-
     def reconcile_stale_processes(self) -> None:
         """Terminate service processes left by a previous broker instance."""
         for name, record in self.state.managed_processes().items():
             record_instance = str(record.get("instance_id", ""))
             if record_instance == self.instance_id:
                 continue
-            process = self.matching_process(record)
+            try:
+                process = psutil.Process(int(str(record["pid"])))
+                # A reused PID belongs to a process created at another time.
+                if (
+                    abs(process.create_time() - float(str(record["create_time"])))
+                    > 0.01
+                ):
+                    process = None
+            except (KeyError, TypeError, ValueError, psutil.Error):
+                process = None
             if process is not None:
-                self.terminate_process_tree(process)
+                try:
+                    processes = [*process.children(recursive=True), process]
+                except psutil.Error:
+                    processes = [process]
+                for candidate in processes:
+                    with suppress(psutil.Error):
+                        candidate.terminate()
+                _, alive = psutil.wait_procs(processes, timeout=2)
+                for candidate in alive:
+                    with suppress(psutil.Error):
+                        candidate.kill()
+                _, alive = psutil.wait_procs(alive, timeout=2)
+                if alive:
+                    pids = ", ".join(str(candidate.pid) for candidate in alive)
+                    raise RuntimeError(
+                        f"Could not terminate stale service processes: {pids}"
+                    )
                 self.state.emit(
                     "service.orphan_reaped",
                     service=name,

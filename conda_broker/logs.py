@@ -2,25 +2,48 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 import traceback
 from collections import deque
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .models import ServiceName
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, MutableSequence
+    from collections.abc import Iterator
     from pathlib import Path
     from typing import IO, TextIO
 
     from .paths import ServicePaths
 
 
-# Longer lines are split so output that never ends a line cannot fill memory.
 MAX_LINE_BYTES = 1024 * 1024
+
+
+@dataclass
+class LineReader:
+    """Read complete lines from one byte stream after another.
+
+    Bytes after the last newline wait in ``pending`` for the rest of their
+    line, so a line or a UTF-8 character split across writes or files comes
+    out whole. A line longer than ``MAX_LINE_BYTES`` is cut into pieces, so
+    output that never ends a line cannot fill memory.
+    """
+
+    pending: bytes = b""
+
+    def lines(self, stream: IO[bytes]) -> Iterator[str]:
+        """Yield each complete line read up to the end of ``stream``."""
+        while chunk := stream.readline(MAX_LINE_BYTES - len(self.pending)):
+            self.pending += chunk
+            if self.pending.endswith(b"\n") or len(self.pending) >= MAX_LINE_BYTES:
+                line = self.pending.removesuffix(b"\n").removesuffix(b"\r")
+                self.pending = b""
+                yield line.decode("utf-8", "replace")
 
 
 class LogManager:
@@ -63,16 +86,11 @@ class LogManager:
         read = getattr(source, "read1", source.read)
         writer: RotatingLog | None = None
         try:
-            try:
-                writer = RotatingLog(
-                    self.path_for(service),
-                    max_bytes=self.max_bytes,
-                    paths=self.paths,
-                )
-            except OSError:
-                traceback.print_exc()
-                self.drain(read)
-                return
+            writer = RotatingLog(
+                self.path_for(service),
+                max_bytes=self.max_bytes,
+                paths=self.paths,
+            )
             secret = token.encode() if token else None
             pending = b""
             while True:
@@ -88,20 +106,20 @@ class LogManager:
                                 pending = chunk[-size:]
                                 chunk = chunk[:-size]
                                 break
-                try:
-                    if chunk:
-                        writer.write(chunk)
-                    if eof:
-                        return
-                except OSError:
-                    traceback.print_exc()
-                    with suppress(OSError):
-                        writer.close()
-                    writer = None
-                    self.drain(read)
+                if chunk:
+                    writer.write(chunk)
+                if eof:
                     return
         except (OSError, ValueError):
             traceback.print_exc()
+            if writer is not None:
+                with suppress(OSError):
+                    writer.close()
+                writer = None
+            # Keep reading so the service never blocks on a full pipe.
+            with suppress(OSError, ValueError):
+                while read(64 * 1024):
+                    pass
         finally:
             if writer is not None:
                 with suppress(OSError):
@@ -126,14 +144,14 @@ class LogManager:
         paths.append(current)
 
         buffer: deque[str] = deque(maxlen=lines)
-        pending = b""
+        reader = LineReader()
         for path in paths:
             if not path.exists():
                 continue
             with path.open("rb") as stream:
-                pending = self.complete_lines(stream, pending, buffer)
-        if pending:
-            buffer.append(pending.decode("utf-8", "replace"))
+                buffer.extend(reader.lines(stream))
+        if reader.pending:
+            buffer.append(reader.pending.decode("utf-8", "replace"))
         return list(buffer)
 
     def follow(
@@ -152,80 +170,43 @@ class LogManager:
         self.paths.ensure()
         # Bytes, so a character split across two writes is decoded whole.
         stream = path.open("a+b")
-        pending = b""
+        reader = LineReader()
         try:
             self.paths.secure(path)
-            identity = self.file_identity(path)
             if lines > 0:
                 history: deque[str] = deque(maxlen=lines)
                 previous = path.with_suffix(".log.1")
                 if include_previous and previous.exists():
                     with previous.open("rb") as old:
-                        pending = self.complete_lines(old, pending, history)
+                        history.extend(reader.lines(old))
                 stream.seek(0)
-                pending = self.complete_lines(stream, pending, history)
+                history.extend(reader.lines(stream))
                 yield from history
             else:
                 stream.seek(0, 2)
             while True:
-                new: list[str] = []
-                pending = self.complete_lines(stream, pending, new)
-                if new:
+                if new := list(reader.lines(stream)):
                     yield from new
-                elif self.should_reopen(path, identity, stream.tell()):
+                    continue
+                # Reopen once the file was rotated away or truncated.
+                try:
+                    current = path.stat()
+                    rotated = (
+                        not os.path.samestat(current, os.fstat(stream.fileno()))
+                        or current.st_size < stream.tell()
+                    )
+                except OSError:
+                    rotated = True
+                if rotated:
                     stream.close()
                     self.paths.ensure()
                     stream = path.open("a+b")
                     self.paths.secure(path)
-                    identity = self.file_identity(path)
                     stream.seek(0)
                 else:
                     time.sleep(0.25)
         finally:
             stream.close()
-
-    @staticmethod
-    def complete_lines(
-        stream: IO[bytes], pending: bytes, into: MutableSequence[str]
-    ) -> bytes:
-        """Append complete lines read to EOF and return the unfinished tail."""
-        while chunk := stream.readline(MAX_LINE_BYTES - len(pending)):
-            pending += chunk
-            if pending.endswith(b"\n") or len(pending) >= MAX_LINE_BYTES:
-                line = pending.removesuffix(b"\n").removesuffix(b"\r")
-                into.append(line.decode("utf-8", "replace"))
-                pending = b""
-        return pending
-
-    @staticmethod
-    def file_identity(path: Path) -> tuple[int, int] | None:
-        try:
-            stat = path.stat()
-        except OSError:
-            return None
-        return (stat.st_dev, stat.st_ino)
-
-    @staticmethod
-    def should_reopen(
-        path: Path,
-        identity: tuple[int, int] | None,
-        position: int,
-    ) -> bool:
-        try:
-            stat = path.stat()
-        except OSError:
-            return True
-        if identity is not None and (stat.st_dev, stat.st_ino) != identity:
-            return True
-        return stat.st_size < position
-
-    @staticmethod
-    def drain(read) -> None:
-        try:
-            while read(64 * 1024):
-                pass
-        except (OSError, ValueError):
-            pass
 
 
 class RotatingLog:

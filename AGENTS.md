@@ -20,6 +20,9 @@
   materially improves the public surface.
 - Use `from __future__ import annotations` in every module.
 - Use modern annotations (`str | None`, `list[str]`).
+- Do not add helper functions. Write code inline where it is used, put
+  behavior on the class or dataclass that owns the data, and validate
+  input with value types such as `ServiceName` and `Timeout`.
 - Avoid `unittest.mock`; tests use pytest fixtures, monkeypatch, and
   small real fakes.
 

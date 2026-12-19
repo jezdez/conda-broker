@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--json`. `--prefix`, `--runtime-dir` and `--log-dir` are now rejected
   wherever they appear, instead of being silently ignored.
 
+### Removed
+
+- The undocumented helpers `Broker.validate_timeout()`,
+  `Broker.service_names()` and `ServiceStatus.parse_int()`. Use the value
+  types `Timeout(seconds)` and `ServiceNames(services)` from
+  `conda_broker.models` instead.
+
 ### Fixed
 
 - Clients no longer trust a process that takes over a dead broker's port. A
