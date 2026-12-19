@@ -164,7 +164,12 @@ class BrokerServiceCommands:
             )
             self.add_common_options(parser)
             parser.add_argument("services", nargs="*", type=self.service_argument)
-            parser.add_argument("--start", action="store_true", default=False)
+            parser.add_argument(
+                "--start",
+                action="store_true",
+                default=False,
+                help="Start the services now as well.",
+            )
             self.set_action(parser, "enable")
 
         if "disable" in self.commands:
@@ -174,7 +179,12 @@ class BrokerServiceCommands:
             )
             self.add_common_options(parser)
             parser.add_argument("services", nargs="*", type=self.service_argument)
-            parser.add_argument("--stop", action="store_true", default=False)
+            parser.add_argument(
+                "--stop",
+                action="store_true",
+                default=False,
+                help="Stop the services now as well.",
+            )
             self.set_action(parser, "disable")
 
         if "wait" in self.commands:
@@ -202,9 +212,25 @@ class BrokerServiceCommands:
             parser = subcommands.add_parser("logs", help="Show broker service logs.")
             self.add_common_options(parser)
             parser.add_argument("service", nargs="?", type=self.service_argument)
-            parser.add_argument("--lines", type=positive_int, default=50)
-            parser.add_argument("--previous", action="store_true", default=False)
-            parser.add_argument("--follow", "-f", action="store_true", default=False)
+            parser.add_argument(
+                "--lines",
+                type=positive_int,
+                default=50,
+                help="Number of recent lines to show (default: %(default)s).",
+            )
+            parser.add_argument(
+                "--previous",
+                action="store_true",
+                default=False,
+                help="Also read the rotated log file, SERVICE.log.1.",
+            )
+            parser.add_argument(
+                "--follow",
+                "-f",
+                action="store_true",
+                default=False,
+                help="Keep printing lines as the service writes them.",
+            )
             self.set_action(parser, "logs")
 
     def add_group_to_subparsers(

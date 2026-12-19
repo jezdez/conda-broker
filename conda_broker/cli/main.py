@@ -138,7 +138,11 @@ class BrokerCLI:
             "restart", help="Restart services or the broker."
         )
         self.add_common_options(restart_parser, suppress_defaults=True)
-        restart_parser.add_argument("services", nargs="*", help="Services to restart.")
+        restart_parser.add_argument(
+            "services",
+            nargs="*",
+            help="Services to restart. Omit to restart the broker.",
+        )
         restart_parser.add_argument(
             "--timeout",
             type=positive_float,
@@ -160,7 +164,12 @@ class BrokerCLI:
         endpoint_parser = sub.add_parser("endpoint", help="Show service endpoints.")
         self.add_common_options(endpoint_parser, suppress_defaults=True)
         endpoint_parser.add_argument("service")
-        endpoint_parser.add_argument("endpoint", nargs="?", default="default")
+        endpoint_parser.add_argument(
+            "endpoint",
+            nargs="?",
+            default="default",
+            help="Endpoint name (default: %(default)s).",
+        )
 
         wait_parser = sub.add_parser("wait", help="Wait for a service to become ready.")
         self.add_common_options(wait_parser, suppress_defaults=True)
@@ -181,28 +190,65 @@ class BrokerCLI:
         logs_parser = sub.add_parser("logs", help="Show service logs.")
         self.add_common_options(logs_parser, suppress_defaults=True)
         logs_parser.add_argument("service")
-        logs_parser.add_argument("--lines", type=positive_int, default=50)
-        logs_parser.add_argument("--previous", action="store_true", default=False)
-        logs_parser.add_argument("--follow", "-f", action="store_true", default=False)
+        logs_parser.add_argument(
+            "--lines",
+            type=positive_int,
+            default=50,
+            help="Number of recent lines to show (default: %(default)s).",
+        )
+        logs_parser.add_argument(
+            "--previous",
+            action="store_true",
+            default=False,
+            help="Also read the rotated log file, SERVICE.log.1.",
+        )
+        logs_parser.add_argument(
+            "--follow",
+            "-f",
+            action="store_true",
+            default=False,
+            help="Keep printing lines as the service writes them.",
+        )
 
         enable_parser = sub.add_parser(
             "enable", help="Enable services on broker start."
         )
         self.add_common_options(enable_parser, suppress_defaults=True)
         enable_parser.add_argument("services", nargs="+")
-        enable_parser.add_argument("--start", action="store_true", default=False)
+        enable_parser.add_argument(
+            "--start",
+            action="store_true",
+            default=False,
+            help="Start the services now as well.",
+        )
 
         disable_parser = sub.add_parser(
             "disable", help="Disable services on broker start."
         )
         self.add_common_options(disable_parser, suppress_defaults=True)
         disable_parser.add_argument("services", nargs="+")
-        disable_parser.add_argument("--stop", action="store_true", default=False)
+        disable_parser.add_argument(
+            "--stop",
+            action="store_true",
+            default=False,
+            help="Stop the services now as well.",
+        )
 
         events_parser = sub.add_parser("events", help="Show broker events.")
         self.add_common_options(events_parser, suppress_defaults=True)
-        events_parser.add_argument("--lines", type=positive_int, default=50)
-        events_parser.add_argument("--follow", "-f", action="store_true", default=False)
+        events_parser.add_argument(
+            "--lines",
+            type=positive_int,
+            default=50,
+            help="Number of recent events to show (default: %(default)s).",
+        )
+        events_parser.add_argument(
+            "--follow",
+            "-f",
+            action="store_true",
+            default=False,
+            help="Keep printing events as they happen.",
+        )
 
         doctor_parser = sub.add_parser("doctor", help="Check conda-broker setup.")
         self.add_common_options(doctor_parser, suppress_defaults=True)
