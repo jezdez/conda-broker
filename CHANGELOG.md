@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later, left those services disabled. Because 0.2.0 did not record which
   defaults it applied, a default service you disabled under 0.2.0 is
   enabled once more; run `cb disable` again to turn it off.
+- `cb doctor` exits with status 1 when a provider failed to load. It
+  listed the provider errors but still exited 0.
 - `cb logs` with a misspelled service name reports "Unknown service" and
   exits with status 1. It used to print nothing and exit 0.
 - Error messages no longer repeat the name, as in "conda-broker:
