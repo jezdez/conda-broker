@@ -11,10 +11,10 @@ The broker is local-first and user-scoped.
 - Clients reject server-file hosts that do not resolve to loopback, so a
   tampered runtime file cannot redirect broker requests to a remote host.
 - The broker includes its instance ID in replies to requests that carry the
-  token, and clients reject replies with a different ID. A process that
-  takes over a dead broker's port cannot answer for it. A reply without an ID,
-  as sent by 0.1.x brokers, is accepted only while the PID in `server.json` is
-  alive and runs as the current user.
+  token, and clients reject replies with a different or empty ID. A process
+  that takes over a dead broker's port cannot answer for it. A reply without
+  an ID, as sent by 0.1.x brokers, is accepted only while the PID in
+  `server.json` runs as the current user and listens on the broker port.
 - Query helpers do not start the broker as a side effect.
 - Provider plugins must be installed Python packages; discovery uses Python
   entry points.

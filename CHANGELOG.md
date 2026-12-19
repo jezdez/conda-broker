@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Clients no longer trust a process that takes over a dead broker's port. A
+  reply must carry the broker's instance ID. A 0.1.x broker, which sends none,
+  is trusted only when its process runs as the same user and listens on the
+  broker port.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
