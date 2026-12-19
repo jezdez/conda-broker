@@ -13,7 +13,9 @@ The broker is local-first and user-scoped.
   tampered runtime file cannot redirect broker requests to a remote host.
 - The broker includes its instance ID in replies to requests that carry the
   token, and clients reject replies with a different or empty ID. A process
-  that takes over a dead broker's port cannot answer for it. A reply without
+  that takes over a dead broker's port cannot answer for it, because clients
+  never send the instance ID. A context that started the broker guards its
+  shutdown with a separate launch ID, which is not secret. A reply without
   an ID, as sent by 0.1.x brokers, is accepted only while the PID in
   `server.json` runs as the current user and listens on the broker port.
 - Query helpers do not start the broker as a side effect.

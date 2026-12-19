@@ -317,10 +317,10 @@ def test_broker_started_context_stops_only_when_it_started(
     def start(self: Broker, *, timeout_s: float = 5.0) -> BrokerState:
         calls.append(("start", timeout_s))
         broker_running["value"] = True
-        return BrokerState(running=True, started=True, instance_id="owned")
+        return BrokerState(running=True, started=True, launch_id="owned")
 
     def stop(
-        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+        self: Broker, *, timeout_s: float = 5.0, launch_id=None
     ) -> dict[str, bool]:
         calls.append(("stop", timeout_s))
         broker_running["value"] = False
@@ -383,7 +383,7 @@ def test_failed_start_does_not_claim_another_broker(
         raise RuntimeError("startup response failed")
 
     def stop(
-        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+        self: Broker, *, timeout_s: float = 5.0, launch_id=None
     ) -> dict[str, bool]:
         calls.append("stop")
         broker_running["value"] = False
@@ -431,7 +431,7 @@ def test_service_started_context_cleans_up_started_service_and_broker(
     def start_broker(self: Broker, *, timeout_s: float = 5.0) -> BrokerState:
         calls.append(("broker.start", timeout_s))
         broker_running["value"] = True
-        return BrokerState(running=True, started=True, instance_id="owned")
+        return BrokerState(running=True, started=True, launch_id="owned")
 
     def status(self: Service) -> ServiceStatus:
         return ServiceStatus(
@@ -493,7 +493,7 @@ def test_service_started_context_cleans_up_started_service_and_broker(
         return StatusSnapshot()
 
     def stop_broker(
-        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+        self: Broker, *, timeout_s: float = 5.0, launch_id=None
     ) -> dict[str, bool]:
         calls.append(("broker.stop", timeout_s))
         broker_running["value"] = False
@@ -647,7 +647,7 @@ def test_service_started_context_raises_when_service_is_not_ready(
 
     def start_broker(self: Broker, *, timeout_s: float = 5.0) -> BrokerState:
         broker_running["value"] = True
-        return BrokerState(running=True, started=True, instance_id="owned")
+        return BrokerState(running=True, started=True, launch_id="owned")
 
     def start(self: Service, *, timeout_s: float = 5.0) -> StatusSnapshot:
         broker_running["value"] = True
@@ -696,7 +696,7 @@ def test_service_started_context_raises_when_service_is_not_ready(
     )
 
     def stop_broker(
-        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+        self: Broker, *, timeout_s: float = 5.0, launch_id=None
     ) -> dict[str, bool]:
         calls.append("broker.stop")
         broker_running["value"] = False

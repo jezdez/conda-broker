@@ -403,7 +403,7 @@ def test_bare_stop_reports_broker_and_uses_timeout(
     )
     timeouts: list[float] = []
 
-    def stop(self: Broker, *, timeout_s: float = 5.0, instance_id=None) -> dict:
+    def stop(self: Broker, *, timeout_s: float = 5.0, launch_id=None) -> dict:
         timeouts.append(timeout_s)
         return {"stopping": True}
 

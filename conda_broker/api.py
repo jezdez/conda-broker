@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import time
+import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
 from math import isfinite
@@ -21,7 +22,7 @@ from .exceptions import (
     ServiceValidationError,
     UnknownServiceError,
 )
-from .ipc import IpcClient, ServerInfo
+from .ipc import IpcClient
 from .models import EndpointSpec, ServiceEvent, ServiceName, ServiceStatus
 from .paths import ServicePaths
 from .registry import ServiceRegistry
@@ -40,6 +41,7 @@ class BrokerState:
     running: bool
     started: bool | None = None
     instance_id: str | None = field(default=None, repr=False, compare=False)
+    launch_id: str | None = field(default=None, repr=False, compare=False)
     raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
@@ -230,6 +232,11 @@ class Broker:
                     ) from None
                 time.sleep(0.1)
 
+        # Ownership follows this nonce, not the PID: a launcher such as a
+        # Windows venv's python.exe runs the broker as its child. It is not
+        # secret, and it goes in the environment because 0.1.x brokers exit
+        # on unknown command-line flags.
+        launch_id = uuid.uuid4().hex
         process = None
         try:
             if self.running():
@@ -245,6 +252,7 @@ class Broker:
 
             python, env = self._interpreter()
             env.pop("CONDA_BROKER_SERVICE_TOKEN", None)
+            env["CONDA_BROKER_LAUNCH_ID"] = launch_id
             creationflags = 0
             if os.name == "nt":
                 creationflags = getattr(
@@ -275,41 +283,56 @@ class Broker:
                 )
 
             while time.monotonic() < deadline:
-                if process.poll() is not None:
-                    if self.running():
-                        return BrokerState(running=True, started=False)
-                    raise BrokerNotRunningError(
-                        "Broker exited before startup completed"
-                    )
+                exited = process.poll() is not None
                 if self.running():
                     try:
-                        owner = ServerInfo.read(self.paths.server_file)
-                    except (
-                        BrokerNotRunningError,
-                        KeyError,
-                        OSError,
-                        TypeError,
-                        ValueError,
-                    ):
+                        owner = self.ipc.server_info()
+                    except BrokerNotRunningError:
                         continue
                     return BrokerState(
                         running=True,
-                        started=owner.pid == process.pid,
+                        # A 0.1.x broker records no launch ID.
+                        started=(
+                            owner.launch_id == launch_id
+                            if owner.launch_id
+                            else owner.pid == process.pid
+                        ),
                         instance_id=owner.instance_id,
+                        launch_id=launch_id,
+                    )
+                if exited:
+                    raise BrokerNotRunningError(
+                        "Broker exited before startup completed"
                     )
                 time.sleep(0.1)
             raise BrokerNotRunningError("Timed out waiting for conda-broker broker")
         except BaseException:
-            if process is not None and process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+            if process is not None:
+                self._stop_launch(process, launch_id)
             raise
         finally:
             startup_lock.release()
+
+    def _stop_launch(self, process: subprocess.Popen[bytes], launch_id: str) -> None:
+        """Stop a broker that failed to start, and any launcher in front of it."""
+        import psutil
+
+        try:
+            owner = json.loads(self.paths.pid_file.read_text(encoding="utf-8"))
+            if owner["launch_id"] == launch_id and owner["pid"] != process.pid:
+                broker = psutil.Process(int(owner["pid"]))
+                # The PID may belong to another process once the broker died.
+                if broker.ppid() == process.pid:
+                    broker.terminate()
+        except (OSError, LookupError, TypeError, ValueError, psutil.Error):
+            pass
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
 
     def started(
         self,
@@ -329,12 +352,14 @@ class Broker:
         )
 
     def stop(
-        self, *, timeout_s: float = 5.0, instance_id: str | None = None
+        self, *, timeout_s: float = 5.0, launch_id: str | None = None
     ) -> dict[str, Any]:
         """Stop the broker process and wait for lifecycle ownership to release."""
         self.validate_timeout(timeout_s)
         info = self.ipc.server_info()
-        result = self.ipc.call("shutdown", {"instance_id": instance_id})
+        # The launch ID guards the call; the secret instance ID never leaves
+        # this process, even if the port changed hands since the last ping.
+        result = self.ipc.call("shutdown", {"launch_id": launch_id})
         # The broker exits after it has stopped each running service in turn.
         count = result.pop("services", 0)
         if not result.get("stopping"):
@@ -758,20 +783,18 @@ class BrokerContext:
     broker: Broker
     timeout_s: float = 5.0
     stop_timeout_s: float = 5.0
-    _instance_id: str | None = field(default=None, init=False)
+    _launch_id: str | None = field(default=None, init=False)
 
     def __enter__(self) -> Broker:
         self.broker.validate_timeout(self.timeout_s)
         self.broker.validate_timeout(self.stop_timeout_s)
         state = self.broker.start(timeout_s=self.timeout_s)
-        self._instance_id = state.instance_id if state.started else None
+        self._launch_id = state.launch_id if state.started else None
         return self.broker
 
     def __exit__(self, *exc_info: object) -> None:
-        if self._instance_id and self.broker.running():
-            self.broker.stop(
-                timeout_s=self.stop_timeout_s, instance_id=self._instance_id
-            )
+        if self._launch_id and self.broker.running():
+            self.broker.stop(timeout_s=self.stop_timeout_s, launch_id=self._launch_id)
 
 
 @dataclass
@@ -783,7 +806,7 @@ class ServiceContext:
     wait: bool = False
     wait_timeout_s: float = 30.0
     stop_timeout_s: float = 5.0
-    _instance_id: str | None = field(default=None, init=False)
+    _launch_id: str | None = field(default=None, init=False)
     _started_at: str | None = field(default=None, init=False)
     _dependencies: dict[str, str] = field(default_factory=dict, init=False)
 
@@ -793,7 +816,7 @@ class ServiceContext:
         if self.wait:
             self.service.broker.validate_timeout(self.wait_timeout_s)
         broker_state = self.service.broker.start(timeout_s=self.timeout_s)
-        self._instance_id = broker_state.instance_id if broker_state.started else None
+        self._launch_id = broker_state.launch_id if broker_state.started else None
         self._started_at = None
         try:
             snapshot = self.service.start(timeout_s=self.timeout_s)
@@ -827,7 +850,7 @@ class ServiceContext:
                         "release_dependencies", {"launches": self._dependencies}
                     )
         finally:
-            if self._instance_id and self.service.broker.running():
+            if self._launch_id and self.service.broker.running():
                 self.service.broker.stop(
-                    timeout_s=self.stop_timeout_s, instance_id=self._instance_id
+                    timeout_s=self.stop_timeout_s, launch_id=self._launch_id
                 )

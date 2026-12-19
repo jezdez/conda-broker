@@ -2,8 +2,9 @@
 
 Runtime data defaults to `platformdirs.user_runtime_dir("conda") / "broker"`:
 
-- `server.json`: localhost IPC connection info, token, PID, and instance ID
-- `broker.pid`: broker process ID and instance ID
+- `server.json`: localhost IPC connection info, token, PID, instance ID, and
+  the launch ID of the client that started the broker
+- `broker.pid`: broker process ID, instance ID, and launch ID
 - `broker.lock`: one-broker-per-user advisory lock and owner metadata
 - `broker.start.lock`: serializes concurrent broker start requests
 - `state.lock`: shared lock for enabled-state and event writes

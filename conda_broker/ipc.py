@@ -38,6 +38,7 @@ class ServerInfo:
     pid: int
     instance_id: str = ""
     max_grace_period_s: float = 5.0
+    launch_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -47,6 +48,7 @@ class ServerInfo:
             "pid": self.pid,
             "instance_id": self.instance_id,
             "max_grace_period_s": self.max_grace_period_s,
+            "launch_id": self.launch_id,
         }
 
     @classmethod
@@ -77,6 +79,7 @@ class ServerInfo:
             pid=int(data["pid"]),
             instance_id=str(data.get("instance_id", "")),
             max_grace_period_s=float(data.get("max_grace_period_s", 5.0)),
+            launch_id=str(data.get("launch_id", "")),
         )
 
     def write(self, paths: ServicePaths) -> None:
