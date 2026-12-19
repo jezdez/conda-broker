@@ -332,6 +332,8 @@ class ConformanceScenario:
         finally:
             stopped = []
             try:
+                # Record an exit status_many() saw before monitor_once() did.
+                self.supervisor.monitor_once()
                 stopped = self.supervisor.stop_services()
             finally:
                 self.result.events = self.state.read_events(limit=50)
@@ -362,7 +364,7 @@ class ConformanceScenario:
                 state=status.state,
                 exit_code=status.exit_code,
             )
-        self.observe(observe_s)
+        self.observe(observe_s, status)
 
     def health(self) -> None:
         status = self.start(
@@ -465,11 +467,21 @@ class ConformanceScenario:
             )
             return None
 
-    def observe(self, duration_s: float) -> None:
+    def observe(self, duration_s: float, initial: ServiceStatus) -> None:
         deadline = time.monotonic() + duration_s
-        while time.monotonic() < deadline:
+        while initial.running and time.monotonic() < deadline:
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
             self.supervisor.monitor_once()
-            time.sleep(0.1)
+            status = self.supervisor.status_many([self.service.name])[0]
+            self.result.status = status.to_dict()
+            if not status.running or status.pid != initial.pid:
+                self.result.add(
+                    "fail",
+                    "runtime.observe",
+                    "service exited during observation",
+                    state=status.state,
+                )
+                return
 
     def check_endpoints(self, status: ServiceStatus) -> None:
         for endpoint in self.service.endpoints:
