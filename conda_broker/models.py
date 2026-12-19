@@ -125,10 +125,6 @@ class EndpointSpec:
             if env_name is not None and not ENV_NAME_RE.fullmatch(env_name):
                 raise ValueError(f"Invalid environment variable name: {env_name!r}")
 
-    @property
-    def needs_port_allocation(self) -> bool:
-        return self.port is None
-
     def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
