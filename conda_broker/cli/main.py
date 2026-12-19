@@ -320,16 +320,20 @@ class BrokerCLI:
         except KeyboardInterrupt:
             return 130
         except (CondaBrokerError, OSError) as exc:
-            from rich.console import Console
+            return self.fail(args, exc)
 
-            from .services.common import BrokerConsole
+    def fail(self, args: argparse.Namespace, exc: Exception) -> int:
+        """Report a command error as JSON or on stderr and return status 1."""
+        from rich.console import Console
 
-            if getattr(args, "json", False):
-                BrokerConsole(self.console).json_line({"ok": False, "error": str(exc)})
-            else:
-                error_console = self.console or Console(stderr=True, highlight=False)
-                BrokerConsole(error_console).error(exc)
-            return 1
+        from .services.common import BrokerConsole
+
+        if getattr(args, "json", False):
+            BrokerConsole(self.console).json_line({"ok": False, "error": str(exc)})
+        else:
+            error_console = self.console or Console(stderr=True, highlight=False)
+            BrokerConsole(error_console).error(exc)
+        return 1
 
 
 def generate_broker_parser() -> argparse.ArgumentParser:
