@@ -648,14 +648,16 @@ class ServiceSupervisor:
 
     def wait_until_ready(self, name: str, *, timeout_s: float) -> ServiceStatus:
         deadline = time.monotonic() + timeout_s
-        status = self.status_many([name])[0]
-        while time.monotonic() < deadline:
-            self.monitor_once()
+        while True:
             status = self.status_many([name])[0]
-            if status.ready or (not status.running and status.state != "backing-off"):
+            remaining = deadline - time.monotonic()
+            if (
+                remaining <= 0
+                or status.ready
+                or (not status.running and status.state != "backing-off")
+            ):
                 return status
-            time.sleep(0.1)
-        return status
+            time.sleep(min(remaining, 0.1))
 
     def ensure_started(
         self,
