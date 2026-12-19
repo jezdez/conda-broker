@@ -265,6 +265,11 @@ class BrokerServer:
             return {"status": "ok"}
         if method == "status":
             return self.supervisor.status(params.get("service"))
+        if method == "service_token":
+            managed = self.supervisor.process(str(params.get("service", "")))
+            if managed and managed.running and not managed.stop_reason:
+                return {"token": managed.service_token}
+            return {"token": None}
         if method == "wait_service":
             service = str(params.get("service", ""))
             timeout_s = float(params.get("timeout_s", 30.0))

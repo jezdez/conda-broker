@@ -23,7 +23,10 @@ class ProcessRuntime:
         extra_env: Mapping[str, str] | None = None,
     ) -> subprocess.Popen[bytes]:
         spec = service.merged_process()
-        env: Mapping[str, str] = {**os.environ, **spec.env, **(extra_env or {})}
+        env = os.environ.copy()
+        env.pop("CONDA_BROKER_SERVICE_TOKEN", None)
+        env.update(spec.env)
+        env.update(extra_env or {})
         if os.name != "nt":
             return subprocess.Popen(
                 spec.argv,

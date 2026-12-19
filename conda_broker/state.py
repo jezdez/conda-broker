@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from collections import deque
@@ -101,6 +102,10 @@ class StateStore:
             data=data or {},
         )
         line = json.dumps(event.to_dict(), sort_keys=True)
+        # Provider events can also be written offline, after a service exits.
+        if "cbsvc_" in line:
+            line = re.sub(r"cbsvc_[A-Za-z0-9_-]{43}", "[redacted]", line)
+            event = ServiceEvent.from_dict(json.loads(line))
         with self._lock:
             with self.paths.lock(self.paths.state_lock_file):
                 self.paths.rotate(

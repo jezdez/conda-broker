@@ -62,6 +62,69 @@ Endpoint names must remain unique after conversion to their uppercase
 environment-variable form. Custom endpoint variable names must also be
 portable, unique, and distinct from broker-owned names.
 
+### Authenticate a local endpoint
+
+Set `authenticated=True` on a `CondaService` with a loopback endpoint.
+The broker creates a token for that service each time it launches the
+process. All endpoints of the service share it. A restart invalidates the
+old token.
+
+**The provider must check each request.** For example, an HTTP handler can
+read the credential once at startup and reject requests before reading or
+returning private data.
+
+```python
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler
+
+token = os.environ.pop("CONDA_BROKER_SERVICE_TOKEN")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        supplied = self.headers.get("Authorization", "").encode()
+        if not secrets.compare_digest(supplied, f"Bearer {token}".encode()):
+            self.send_error(401)
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ready")
+```
+
+A client with access to the broker's management API can request the token
+for a running service. Fetch it again after a restart. `Service.token()`
+returns `None` if the broker or service is stopped or authentication is off.
+
+```python
+from http.client import HTTPConnection
+
+from conda_broker import Broker
+
+service = Broker.current().service("example")
+endpoint = service.endpoint(ready=True)
+token = service.token()
+if endpoint and endpoint.port and token:
+    connection = HTTPConnection(endpoint.host, endpoint.port, timeout=2)
+    try:
+        connection.request(
+            "GET", endpoint.path, headers={"Authorization": f"Bearer {token}"}
+        )
+        with connection.getresponse() as response:
+            print(response.status)
+    finally:
+        connection.close()
+```
+
+Use a direct connection and keep the token out of URLs and diagnostic
+messages. The broker sends the header for HTTP health checks that name
+a declared endpoint. It never forwards the header to a redirect target
+or a separately configured health URL.
+
+This feature lets the provider reject callers that lack the credential.
+Any client with the user's broker management token can retrieve service
+tokens. It does not isolate programs running as the same user.
+
 ### Runtimes and Processes
 
 Runtime names are open identifiers so future provider models remain

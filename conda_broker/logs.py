@@ -39,18 +39,23 @@ class LogManager:
         self.paths.secure(path)
         return stream
 
-    def start_capture(self, service: str, source: IO[bytes]) -> threading.Thread:
+    def start_capture(
+        self, service: str, source: IO[bytes], *, token: str | None = None
+    ) -> threading.Thread:
         """Copy process output into a rotating service log on a background thread."""
         thread = threading.Thread(
             target=self.capture,
             args=(service, source),
+            kwargs={"token": token},
             name=f"conda-broker-log-{service}",
             daemon=True,
         )
         thread.start()
         return thread
 
-    def capture(self, service: str, source: IO[bytes]) -> None:
+    def capture(
+        self, service: str, source: IO[bytes], *, token: str | None = None
+    ) -> None:
         read = getattr(source, "read1", source.read)
         writer: RotatingLog | None = None
         try:
@@ -64,9 +69,26 @@ class LogManager:
                 traceback.print_exc()
                 self.drain(read)
                 return
-            while chunk := read(64 * 1024):
+            secret = token.encode() if token else None
+            pending = b""
+            while True:
+                chunk = read(64 * 1024)
+                eof = not chunk
+                if secret:
+                    chunk = (pending + chunk).replace(secret, b"[redacted]")
+                    pending = b""
+                    if not eof:
+                        # Hold a partial token until the next read, before rotation.
+                        for size in range(len(secret) - 1, 0, -1):
+                            if chunk.endswith(secret[:size]):
+                                pending = chunk[-size:]
+                                chunk = chunk[:-size]
+                                break
                 try:
-                    writer.write(chunk)
+                    if chunk:
+                        writer.write(chunk)
+                    if eof:
+                        return
                 except OSError:
                     traceback.print_exc()
                     with suppress(OSError):
