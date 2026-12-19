@@ -43,13 +43,7 @@ class ServiceRegistry(pluggy.PluginManager):
         return registry
 
     def load_provider_entry_points(self) -> None:
-        discovered = entry_points()
-        if hasattr(discovered, "select"):
-            selected = discovered.select(group=ENTRY_POINT_GROUP)
-        else:
-            selected = discovered.get(ENTRY_POINT_GROUP, [])
-
-        for entry_point in selected:
+        for entry_point in entry_points(group=ENTRY_POINT_GROUP):
             try:
                 plugin = entry_point.load()
                 self.register(plugin, name=entry_point.name)

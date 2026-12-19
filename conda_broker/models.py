@@ -332,6 +332,14 @@ class CondaService:
                 "Health check references unknown endpoint: "
                 f"{self.health_check.endpoint}"
             )
+        if self.health_check.type == "http" and any(
+            endpoint.name == self.health_check.endpoint and endpoint.protocol != "http"
+            for endpoint in self.endpoints
+        ):
+            raise ValueError(
+                "HTTP health checks need an endpoint with protocol 'http': "
+                f"{self.health_check.endpoint}"
+            )
         if self.runtime == "process" and self.process is None:
             raise ValueError("'process' services require process")
 

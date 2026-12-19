@@ -51,6 +51,40 @@ def test_read_server_info_rejects_invalid_ports(service_paths, port: int) -> Non
         ServerInfo.read(server_file)
 
 
+def test_release_dependencies_waits_for_each_stop(service_paths) -> None:
+    import socket
+    import threading
+    import time
+
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def reply_after_a_stop() -> None:
+        connection, _ = listener.accept()
+        with connection, connection.makefile("rwb") as stream:
+            stream.readline()
+            time.sleep(0.5)
+            stream.write(b'{"ok": true, "result": {}}\n')
+
+    thread = threading.Thread(target=reply_after_a_stop, daemon=True)
+    thread.start()
+    ServerInfo(
+        host="127.0.0.1",
+        port=listener.getsockname()[1],
+        token="secret",
+        pid=1,
+        max_grace_period_s=0,
+    ).write(service_paths)
+    try:
+        result = IpcClient(service_paths.server_file).call(
+            "release_dependencies", {"launches": {"db": "first"}}, timeout=0.2
+        )
+    finally:
+        listener.close()
+        thread.join(timeout=5)
+
+    assert result == {}
+
+
 def test_call_rejects_oversized_request_before_connecting(service_paths) -> None:
     server_file = service_paths.server_file
     ServerInfo(host="127.0.0.1", port=1, token="secret", pid=1).write(service_paths)

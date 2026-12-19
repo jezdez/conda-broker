@@ -135,7 +135,8 @@ discoverable. The installed broker currently activates only
 Process services validate their argv, environment names and values, stop
 signal, and grace period when providers are collected. Exec health checks use
 the same merged environment and working directory as the service, plus
-resolved endpoint variables.
+resolved endpoint variables. A service without a `cwd` starts in the broker's
+runtime directory.
 
 ## Registry
 

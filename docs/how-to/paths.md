@@ -46,6 +46,8 @@ snapshot = broker.status()
 
 Each prefix gets a subdirectory under both resolved directories, including
 explicit overrides. The name comes from a hash of the resolved prefix path.
+Services of a prefix broker already get that subdirectory, so selecting the
+same prefix from inside one reaches the same broker.
 An offline list or status query runs provider discovery with the selected
 Python and leaves the broker stopped. Choose an installation you trust
 because discovery imports its installed providers.

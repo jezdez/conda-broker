@@ -81,12 +81,23 @@ class ServerInfo:
     def write(self, paths: ServicePaths) -> None:
         paths.write_json(paths.server_file, self.to_dict())
 
+    def stop_allowance(self, count: int) -> float:
+        """Return extra seconds for stopping ``count`` services in sequence."""
+        # Each stop may use the grace period, a forced kill and a log drain.
+        return count * (self.max_grace_period_s + 7)
+
 
 @dataclass(frozen=True)
 class IpcClient:
     """Authenticated JSON-RPC client for one broker server file."""
 
     server_file: Path
+
+    def server_info(self) -> ServerInfo:
+        try:
+            return ServerInfo.read(self.server_file)
+        except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise BrokerNotRunningError("conda-broker broker is not reachable") from exc
 
     def call(
         self,
@@ -95,11 +106,7 @@ class IpcClient:
         *,
         timeout: float = 2.0,
     ) -> dict[str, Any]:
-        try:
-            info = ServerInfo.read(self.server_file)
-        except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
-            raise BrokerNotRunningError("conda-broker broker is not reachable") from exc
-
+        info = self.server_info()
         request = {
             "token": info.token,
             "method": method,
@@ -114,12 +121,15 @@ class IpcClient:
                 timeout=timeout,
             ) as connection:
                 connection.sendall(payload)
-                if method in {"stop_services", "restart_services"}:
-                    # Stops run in sequence. Allow for forced exit and log drain too.
-                    count = len(request["params"].get("services") or ())
-                    connection.settimeout(
-                        timeout + count * (info.max_grace_period_s + 7)
-                    )
+                if method in {
+                    "stop_services",
+                    "restart_services",
+                    "release_dependencies",
+                }:
+                    # The reply waits for each service to stop in turn.
+                    sent = request["params"]
+                    count = len(sent.get("services") or sent.get("launches") or ())
+                    connection.settimeout(timeout + info.stop_allowance(count))
                 with connection.makefile("r", encoding="utf-8") as stream:
                     try:
                         line = stream.readline(MAX_MESSAGE_BYTES + 1)

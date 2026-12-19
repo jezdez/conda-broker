@@ -35,6 +35,8 @@ def integration_provider(monkeypatch) -> Path:
     value = str(root) if not pythonpath else f"{root}{os.pathsep}{pythonpath}"
     monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
     monkeypatch.setenv("PYTHONPATH", value)
+    # Clients check service names locally before they launch a broker.
+    monkeypatch.syspath_prepend(str(root))
     return root
 
 
@@ -154,6 +156,43 @@ def test_slow_service_shutdown(
         status = getattr(service, operation)().services[0]
         assert status.pid != first.pid
         assert status.running == (operation == "restart")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX graceful stop")
+def test_stop_waits_for_slow_service_shutdown(
+    integration_provider, service_paths, monkeypatch
+):
+    monkeypatch.setenv("INTEGRATION_SLOW_STOP", "1")
+    broker = Broker.current(service_paths)
+    try:
+        broker.start_services("integration-heartbeat", timeout_s=10)
+        _wait_until(lambda: _service_has_logged(service_paths))
+
+        assert broker.stop(timeout_s=1) == {"stopping": True}
+        assert service_paths.lock_available(service_paths.lock_file)
+    finally:
+        if broker.running():
+            broker.stop(timeout_s=10)
+
+
+def test_broker_ignores_modules_in_caller_directory(
+    tmp_path, service_paths, monkeypatch
+):
+    caller = tmp_path / "checkout"
+    caller.mkdir()
+    marker = tmp_path / "imported"
+    (caller / "psutil.py").write_text(
+        f"open({str(marker)!r}, 'w').close()\nraise ImportError('planted')\n"
+    )
+    monkeypatch.chdir(caller)
+    broker = Broker.current(service_paths)
+    try:
+        broker.start(timeout_s=10)
+    finally:
+        if broker.running():
+            broker.stop(timeout_s=10)
+
+    assert not marker.exists()
 
 
 def test_concurrent_broker_start_has_one_owner(
