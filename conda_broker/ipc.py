@@ -147,6 +147,8 @@ class IpcClient:
 
         if not isinstance(response, dict):
             raise IpcError("conda-broker broker returned an invalid response")
+        if not self.answered_by(info, response.get("instance_id")):
+            raise BrokerNotRunningError("conda-broker broker is not reachable")
         if response.get("ok"):
             result = response.get("result", {})
             return result if isinstance(result, dict) else {"result": result}
@@ -165,6 +167,28 @@ class IpcClient:
             "service-validation": ServiceValidationError,
         }
         raise errors.get(code, IpcError)(message)
+
+    @staticmethod
+    def answered_by(info: ServerInfo, instance_id: object) -> bool:
+        """Return whether a reply came from the broker in the server file.
+
+        Another process can listen on a dead broker's port, so a reply must
+        carry the instance ID that the broker wrote next to its token.
+        """
+        if instance_id is not None:
+            return instance_id == info.instance_id
+        # 0.1.x brokers send no ID: trust the reply only if the broker
+        # process from the server file is alive and runs as this user.
+        import psutil
+
+        try:
+            process = psutil.Process(info.pid)
+            return (
+                process.status() != psutil.STATUS_ZOMBIE
+                and process.username() == psutil.Process().username()
+            )
+        except psutil.Error:
+            return False
 
     def ping(self) -> bool:
         try:

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
+import socket
 import sys
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
 
-from conda_broker.broker import BrokerLease, BrokerServer
+from conda_broker.broker import BrokerLease, BrokerServer, _RpcHandler, _RpcServer
 from conda_broker.exceptions import (
     IpcAuthError,
     ServiceValidationError,
@@ -19,6 +22,8 @@ from conda_broker.registry import ServiceRegistry
 from conda_broker.state import StateStore
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from conda_broker.paths import ServicePaths
 
 
@@ -308,3 +313,42 @@ def test_cleanup_does_not_remove_successor_metadata(
         assert service_paths.server_file.exists()
     finally:
         new.release()
+
+
+@pytest.fixture
+def rpc_server(service_paths: ServicePaths) -> Iterator[tuple[BrokerServer, tuple]]:
+    broker = BrokerServer(service_paths)
+    server = _RpcServer(("127.0.0.1", 0), _RpcHandler)
+    server.broker_ref = broker
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield broker, server.server_address
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _rpc(address: tuple, request: dict) -> dict:
+    with socket.create_connection(address, timeout=5) as connection:
+        connection.sendall(json.dumps(request).encode("utf-8") + b"\n")
+        with connection.makefile("rb") as stream:
+            return json.loads(stream.readline())
+
+
+def test_rpc_names_instance_only_to_token_holders(rpc_server) -> None:
+    broker, address = rpc_server
+
+    reply = _rpc(address, {"token": broker.token, "method": "ping"})
+    failed = _rpc(address, {"token": broker.token, "method": "nope"})
+    rejected = _rpc(address, {"token": "wrong", "method": "ping"})
+
+    assert reply == {
+        "ok": True,
+        "result": {"status": "ok"},
+        "instance_id": broker.instance_id,
+    }
+    assert failed["ok"] is False
+    assert failed["instance_id"] == broker.instance_id
+    assert rejected["error"]["code"] == "unauthorized"
+    assert "instance_id" not in rejected

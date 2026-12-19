@@ -42,6 +42,10 @@ class _RpcServer(socketserver.ThreadingTCPServer):
 
 class _RpcHandler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
+        broker = cast("_RpcServer", self.server).broker_ref
+        # Clients check this ID to tell their broker from another process that
+        # took over a dead broker's port. Only token holders learn it.
+        proof: dict[str, str] = {}
         try:
             self.connection.settimeout(5.0)
             line = self.rfile.readline(MAX_MESSAGE_BYTES + 1)
@@ -50,9 +54,9 @@ class _RpcHandler(socketserver.StreamRequestHandler):
             request = json.loads(line.decode("utf-8"))
             if not isinstance(request, dict):
                 raise ValueError("IPC request must be a JSON object")
-            server = cast("_RpcServer", self.server)
-            result = server.broker_ref.dispatch(request)
-            response = {"ok": True, "result": result}
+            BrokerRequest.authenticate(request, broker.token)
+            proof = {"instance_id": broker.instance_id}
+            response = {"ok": True, "result": broker.dispatch(request), **proof}
         except Exception as exc:
             response = {
                 "ok": False,
@@ -62,6 +66,7 @@ class _RpcHandler(socketserver.StreamRequestHandler):
                     ),
                     "message": str(exc),
                 },
+                **proof,
             }
         payload = json.dumps(response).encode("utf-8") + b"\n"
         if len(payload) > MAX_MESSAGE_BYTES:
@@ -73,6 +78,7 @@ class _RpcHandler(socketserver.StreamRequestHandler):
                             "code": "error",
                             "message": "IPC response is too large",
                         },
+                        **proof,
                     }
                 ).encode("utf-8")
                 + b"\n"
