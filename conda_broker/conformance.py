@@ -332,6 +332,8 @@ class ConformanceScenario:
         finally:
             stopped = []
             try:
+                # Record an exit status_many() saw before monitor_once() did.
+                self.supervisor.monitor_once()
                 stopped = self.supervisor.stop_services()
             finally:
                 self.result.events = self.state.read_events(limit=50)
