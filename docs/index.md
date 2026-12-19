@@ -21,7 +21,15 @@ pixi add --pypi conda-broker
 pixi run cb --help
 ```
 
-Or, in a conda installation, use `conda-pypi` from the base environment:
+Or, in a conda installation, install the conda package from the `jezdez`
+channel into the base environment:
+
+```bash
+conda install -n base -c jezdez conda-broker
+conda broker --help
+```
+
+You can also install it from PyPI with `conda-pypi` in the base environment:
 
 ```bash
 conda activate base
