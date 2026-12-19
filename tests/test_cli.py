@@ -403,7 +403,7 @@ def test_rich_service_output_omits_empty_endpoint_column(capsys) -> None:
     )
 
     output = capsys.readouterr().out
-    assert "conda-broker: running (started yes)" in output
+    assert "conda-broker: running (started now)" in output
     assert "Endpoint" not in output
 
 
@@ -574,9 +574,7 @@ def test_human_broker_only_output_has_no_raw_dict(capsys) -> None:
 
     BrokerConsole().emit(args, {"broker": {"running": False, "stopping": False}})
 
-    output = capsys.readouterr().out
-    assert "conda-broker" in output
-    assert "{" not in output
+    assert capsys.readouterr().out == "conda-broker: stopped\n"
 
 
 def test_json_output_escapes_non_ascii() -> None:

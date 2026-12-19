@@ -71,7 +71,7 @@ class BrokerConsole:
             return
 
         if isinstance(broker, dict):
-            self.broker(broker)
+            self.broker_summary(broker)
             if payload.keys() == {"broker"}:
                 return
 
@@ -102,24 +102,11 @@ class BrokerConsole:
         for key, value in payload.items():
             self.console.print(f"{escape(str(key))}: {escape(str(value))}")
 
-    def broker(self, broker: dict[str, Any]) -> None:
-        table = Table(show_edge=False, pad_edge=False)
-        table.add_column("Broker", style="bold")
-        table.add_column("State")
-        table.add_column("Started")
-        state = "running" if broker.get("running") else "stopped"
-        started = broker.get("started")
-        started_text = "yes" if started else "no" if started is False else "-"
-        table.add_row("conda-broker", state, started_text)
-        self.console.print(table)
-
     def broker_summary(self, broker: dict[str, Any]) -> None:
         state = "running" if broker.get("running") else "stopped"
-        started = broker.get("started")
-        detail = "started yes" if started is True else "started no"
-        if started is None:
-            detail = "started -"
-        self.console.print(f"[bold]conda-broker[/bold]: {escape(state)} ({detail})")
+        # "started" is true only when this command launched the broker.
+        detail = " (started now)" if broker.get("started") is True else ""
+        self.console.print(f"[bold]conda-broker[/bold]: {state}{detail}")
 
     def services(self, services: list[Any]) -> None:
         if not services:
