@@ -7,48 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- `cb status` drops the Ready column, which always matched State. On narrow
-  terminals, long service names, endpoints and sources wrap onto more lines
-  instead of being cut off, and State, Health, Enabled, PID and Restarts stay
-  whole. `--json` output still includes `ready`.
-- `stop_signal` accepts the same names on every OS: the POSIX signal names
-  plus `BREAK`. A spec that names `HUP` now loads on Windows, and one that
-  names `BREAK` loads on POSIX, where it sends `SIGTERM`. Platform-only names
-  such as `PWR` or `RTMIN` are rejected.
-- `cb dev` runs in its own temporary workspace, so its subcommands take only
-  `--json`. `--prefix`, `--runtime-dir` and `--log-dir` are now rejected
-  wherever they appear, instead of being silently ignored.
-
-### Removed
-
-- The undocumented helpers `Broker.validate_timeout()`,
-  `Broker.service_names()` and `ServiceStatus.parse_int()`. Use the value
-  types `Timeout(seconds)` and `ServiceNames(services)` from
-  `conda_broker.models` instead.
-
-### Fixed
-
-- Clients no longer trust a process that takes over a dead broker's port. A
-  reply must carry the broker's instance ID. A 0.1.x broker, which sends none,
-  is trusted only when its process runs as the same user and listens on the
-  broker port.
-- A client that sends its request slowly is cut off after five seconds
-  instead of holding a broker thread for as long as it likes.
-- A broker started through a launcher, such as a Windows venv's `python.exe`,
-  now counts as started by the client that launched it. `Broker.started()`
-  and `Service.started()` stop it on exit, and a failed start stops the
-  broker as well as the launcher.
-- `cb logs SERVICE --follow` prints the last `--lines` lines first, as
-  `cb events --follow` does, and reaches into the rotated file with
-  `--previous`. A line written in two pieces, even one split inside a UTF-8
-  character or across log rotation, shows up once and whole. Lines longer
-  than 1 MiB are shown in 1 MiB pieces.
-- Plugin service commands built with `BrokerServiceCommands` print errors on
-  stderr, as `cb` does, so a script reading their stdout no longer gets the
-  error text as output. `--json` errors still go to stdout.
-
 ## [0.2.0] - 2026-12-19
 
 ### Added
@@ -106,6 +64,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Broker.stop_services()` and the broker's stop and restart requests reject
   an empty or missing service list. A request without services used to stop
   every running service, or restart every registered one.
+- `cb status` drops the Ready column, which always matched State. On narrow
+  terminals, long service names, endpoints and sources wrap onto more lines
+  instead of being cut off, and State, Health, Enabled, PID and Restarts stay
+  whole. `--json` output still includes `ready`.
+- `stop_signal` accepts the same names on every OS: the POSIX signal names
+  plus `BREAK`. A spec that names `HUP` now loads on Windows, and one that
+  names `BREAK` loads on POSIX, where it sends `SIGTERM`. Platform-only names
+  such as `PWR` or `RTMIN` are rejected.
+- `cb dev` runs in its own temporary workspace, so its subcommands take only
+  `--json`. `--prefix`, `--runtime-dir` and `--log-dir` are now rejected
+  wherever they appear, instead of being silently ignored.
+- `cb` and the broker read conda's settings only when no option or
+  environment variable sets the runtime and log directories. Reading them
+  imports every installed conda plugin, which made each `cb` command and
+  every broker start slower.
+
+### Removed
+
+- Support for 0.1.x brokers and clients. A client rejects replies without
+  the broker's instance ID, so it cannot reach a running 0.1.x broker, and
+  the broker no longer answers the `events` request that 0.1.x clients sent.
+  Run `cb stop` before upgrading.
+- The undocumented helpers `Broker.validate_timeout()`,
+  `Broker.service_names()` and `ServiceStatus.parse_int()`. Use the value
+  types `Timeout(seconds)` and `ServiceNames(services)` from
+  `conda_broker.models` instead.
 
 ### Fixed
 
@@ -171,6 +155,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   launched, so a typo no longer leaves a broker running.
 - Listing the services of another prefix gives up after 30 seconds.
 - The broker rejects malformed dependency release requests.
+- Clients no longer trust a process that takes over a dead broker's port. A
+  reply must carry the broker's instance ID.
+- A client that sends its request slowly is cut off after five seconds
+  instead of holding a broker thread for as long as it likes.
+- A broker started through a launcher, such as a Windows venv's `python.exe`,
+  now counts as started by the client that launched it. `Broker.started()`
+  and `Service.started()` stop it on exit, and a failed start stops the
+  broker as well as the launcher.
+- `cb logs SERVICE --follow` prints the last `--lines` lines first, as
+  `cb events --follow` does, and reaches into the rotated file with
+  `--previous`. A line written in two pieces, even one split inside a UTF-8
+  character or across log rotation, shows up once and whole. Lines longer
+  than 1 MiB are shown in 1 MiB pieces.
+- Plugin service commands built with `BrokerServiceCommands` print errors on
+  stderr, as `cb` does, so a script reading their stdout no longer gets the
+  error text as output. `--json` errors still go to stdout.
 
 ## [0.1.1] - 2026-07-11
 
