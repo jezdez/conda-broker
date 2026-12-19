@@ -182,6 +182,42 @@ def test_start_wait_needs_services(monkeypatch, service_paths, capsys) -> None:
     )
 
 
+def test_status_shows_only_the_named_services(
+    monkeypatch, service_paths, capsys
+) -> None:
+    def status(self: Broker, service: str | None = None) -> StatusSnapshot:
+        return StatusSnapshot(
+            services=tuple(
+                ServiceStatus(
+                    name=name,
+                    summary="",
+                    source="tests",
+                    runtime="process",
+                    enabled=False,
+                    state="stopped",
+                )
+                for name in ("api", "cache", "worker")
+            )
+        )
+
+    monkeypatch.setattr(Broker, "status", status)
+    paths = [
+        "--json",
+        "--runtime-dir",
+        str(service_paths.runtime_dir),
+        "--log-dir",
+        str(service_paths.log_dir),
+    ]
+    parser = generate_broker_parser()
+
+    assert execute_broker(parser.parse_args(["status", "worker", "api", *paths])) == 0
+    services = json.loads(capsys.readouterr().out)["services"]
+    assert [service["name"] for service in services] == ["api", "worker"]
+
+    assert execute_broker(parser.parse_args(["status", "api", "typo", *paths])) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "Unknown service: typo"
+
+
 def test_dev_parser_args() -> None:
     parser = generate_broker_parser()
     args = parser.parse_args(

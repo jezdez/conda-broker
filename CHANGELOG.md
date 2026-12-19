@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ready, like `cb wait`, and exits with status 1 if one is not ready in
   time. With `--wait`, `--timeout` defaults to 30 seconds per service.
   Provider plugin `services start` commands take `--wait` too.
+- `cb status` takes several service names, like `cb start` and `cb stop`.
 
 ### Fixed
 

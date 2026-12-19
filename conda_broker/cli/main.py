@@ -148,7 +148,11 @@ class BrokerCLI:
 
         status_parser = sub.add_parser("status", help="Show broker and service status.")
         self.add_common_options(status_parser, suppress_defaults=True)
-        status_parser.add_argument("service", nargs="?", default=None)
+        status_parser.add_argument(
+            "services",
+            nargs="*",
+            help="Services to show. Omit to show every service.",
+        )
 
         list_parser = sub.add_parser("list", help="List discovered services.")
         self.add_common_options(list_parser, suppress_defaults=True)
