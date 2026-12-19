@@ -14,25 +14,26 @@ need to inspect and control.
 
 ## Install
 
-Add `conda-broker` as a [PyPI](https://pypi.org/project/conda-broker/)
-dependency with [Pixi](https://pixi.sh):
+conda-broker is published to the
+[`jezdez` channel on anaconda.org](https://anaconda.org/jezdez/conda-broker).
+Add it to a [Pixi](https://pixi.sh) workspace:
 
 ```bash
-pixi add --pypi conda-broker
+pixi workspace channel add jezdez
+pixi add conda-broker
 pixi run cb --help
 ```
 
-Or, in a conda installation, install the conda package from the
-[`jezdez` channel on anaconda.org](https://anaconda.org/jezdez/conda-broker)
-into the base environment:
+Or, in a conda installation, install it into the base environment:
 
 ```bash
 conda install -n base -c jezdez conda-broker
 conda broker --help
 ```
 
-You can also install it from PyPI with
-[conda-pypi](https://conda.github.io/conda-pypi/) in the base environment:
+You can also install it from [PyPI](https://pypi.org/project/conda-broker/)
+with [conda-pypi](https://conda.github.io/conda-pypi/) in the base
+environment:
 
 ```bash
 conda activate base
