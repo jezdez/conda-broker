@@ -5,7 +5,7 @@ Output demos/logs-events.gif
 Type "# Start a service that writes logs"
 Enter
 Sleep 500ms
-Type@80ms "cb wait heartbeat --start --timeout 10"
+Type@80ms "cb start heartbeat --wait --timeout 10"
 Enter
 Wait /\$/
 Sleep 2s

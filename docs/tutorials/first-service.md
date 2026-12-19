@@ -22,7 +22,7 @@ cb status heartbeat
 ## Start the process
 
 ```bash
-cb wait heartbeat --start --timeout 10
+cb start heartbeat --wait --timeout 10
 cb logs heartbeat --lines 3
 ```
 
