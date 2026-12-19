@@ -12,11 +12,15 @@ from typing import TYPE_CHECKING
 from .models import ServiceName
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, MutableSequence
     from pathlib import Path
     from typing import IO, TextIO
 
     from .paths import ServicePaths
+
+
+# Longer lines are split so output that never ends a line cannot fill memory.
+MAX_LINE_BYTES = 1024 * 1024
 
 
 class LogManager:
@@ -122,30 +126,56 @@ class LogManager:
         paths.append(current)
 
         buffer: deque[str] = deque(maxlen=lines)
+        pending = b""
         for path in paths:
             if not path.exists():
                 continue
-            with path.open(encoding="utf-8", errors="replace") as stream:
-                for line in stream:
-                    buffer.append(line.rstrip("\n"))
+            with path.open("rb") as stream:
+                pending = self.complete_lines(stream, pending, buffer)
+        if pending:
+            buffer.append(pending.decode("utf-8", "replace"))
         return list(buffer)
 
-    def follow(self, service: str) -> Iterator[str]:
+    def follow(
+        self,
+        service: str,
+        *,
+        lines: int = 0,
+        include_previous: bool = False,
+    ) -> Iterator[str]:
+        """Yield the last ``lines`` complete lines, then each new complete line.
+
+        Text without a trailing newline is held until the rest of the line
+        arrives, including across rotation.
+        """
         path = self.path_for(service)
         self.paths.ensure()
-        stream = path.open("a+", encoding="utf-8", errors="replace")
+        # Bytes, so a character split across two writes is decoded whole.
+        stream = path.open("a+b")
+        pending = b""
         try:
             self.paths.secure(path)
             identity = self.file_identity(path)
-            stream.seek(0, 2)
+            if lines > 0:
+                history: deque[str] = deque(maxlen=lines)
+                previous = path.with_suffix(".log.1")
+                if include_previous and previous.exists():
+                    with previous.open("rb") as old:
+                        pending = self.complete_lines(old, pending, history)
+                stream.seek(0)
+                pending = self.complete_lines(stream, pending, history)
+                yield from history
+            else:
+                stream.seek(0, 2)
             while True:
-                line = stream.readline()
-                if line:
-                    yield line.rstrip("\n")
+                new: list[str] = []
+                pending = self.complete_lines(stream, pending, new)
+                if new:
+                    yield from new
                 elif self.should_reopen(path, identity, stream.tell()):
                     stream.close()
                     self.paths.ensure()
-                    stream = path.open("a+", encoding="utf-8", errors="replace")
+                    stream = path.open("a+b")
                     self.paths.secure(path)
                     identity = self.file_identity(path)
                     stream.seek(0)
@@ -153,6 +183,19 @@ class LogManager:
                     time.sleep(0.25)
         finally:
             stream.close()
+
+    @staticmethod
+    def complete_lines(
+        stream: IO[bytes], pending: bytes, into: MutableSequence[str]
+    ) -> bytes:
+        """Append complete lines read to EOF and return the unfinished tail."""
+        while chunk := stream.readline(MAX_LINE_BYTES - len(pending)):
+            pending += chunk
+            if pending.endswith(b"\n") or len(pending) >= MAX_LINE_BYTES:
+                line = pending.removesuffix(b"\n").removesuffix(b"\r")
+                into.append(line.decode("utf-8", "replace"))
+                pending = b""
+        return pending
 
     @staticmethod
     def file_identity(path: Path) -> tuple[int, int] | None:

@@ -348,6 +348,72 @@ def test_log_follow_replaces_invalid_utf8(service_paths, monkeypatch):
         follower.close()
 
 
+def test_log_follow_joins_a_line_written_in_two_chunks(service_paths, monkeypatch):
+    logs = LogManager(service_paths)
+    path = logs.path_for("example")
+    chunks = [b"hel", b"lo\n"]
+
+    def append(_):
+        with path.open("ab") as stream:
+            stream.write(chunks.pop(0))
+
+    monkeypatch.setattr(logs_module.time, "sleep", append)
+    follower = logs.follow("example")
+    try:
+        assert next(follower) == "hello"
+    finally:
+        follower.close()
+
+
+def test_log_follow_joins_a_character_written_in_two_chunks(service_paths, monkeypatch):
+    logs = LogManager(service_paths)
+    path = logs.path_for("example")
+    chunks = [b"h\xc3", b"\xa9llo\r\n"]
+
+    def append(_):
+        with path.open("ab") as stream:
+            stream.write(chunks.pop(0))
+
+    monkeypatch.setattr(logs_module.time, "sleep", append)
+    follower = logs.follow("example")
+    try:
+        assert next(follower) == "h\u00e9llo"
+    finally:
+        follower.close()
+
+
+def test_log_lines_join_across_rotation_and_split_endless_lines(service_paths):
+    logs = LogManager(service_paths)
+    path = logs.path_for("example")
+    path.with_name("example.log.1").write_bytes(b"one\ntw")
+    path.write_bytes(b"o\n" + b"x" * (logs_module.MAX_LINE_BYTES + 3))
+
+    assert logs.read_lines("example", lines=4, include_previous=True) == [
+        "one",
+        "two",
+        "x" * logs_module.MAX_LINE_BYTES,
+        "xxx",
+    ]
+
+
+def test_log_follow_starts_with_last_lines(service_paths, monkeypatch):
+    logs = LogManager(service_paths)
+    path = logs.path_for("example")
+    path.with_name("example.log.1").write_text("old\nzero\n", encoding="utf-8")
+    path.write_text("one\ntwo\nthr", encoding="utf-8")
+
+    def append(_):
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write("ee\n")
+
+    monkeypatch.setattr(logs_module.time, "sleep", append)
+    follower = logs.follow("example", lines=3, include_previous=True)
+    try:
+        assert [next(follower) for _ in range(4)] == ["zero", "one", "two", "three"]
+    finally:
+        follower.close()
+
+
 def test_log_follow_reopens_after_rotation(
     service_paths: ServicePaths,
     monkeypatch: pytest.MonkeyPatch,

@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now counts as started by the client that launched it. `Broker.started()`
   and `Service.started()` stop it on exit, and a failed start stops the
   broker as well as the launcher.
+- `cb logs SERVICE --follow` prints the last `--lines` lines first, as
+  `cb events --follow` does, and reaches into the rotated file with
+  `--previous`. A line written in two pieces, even one split inside a UTF-8
+  character or across log rotation, shows up once and whole. Lines longer
+  than 1 MiB are shown in 1 MiB pieces.
 
 ## [0.2.0] - 2026-12-19
 

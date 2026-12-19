@@ -151,7 +151,8 @@ when the first service in the list has `ready: true`.
 
 ## Following logs
 
-`cb logs SERVICE --follow --json` emits JSON Lines:
+`cb logs SERVICE --follow --json` emits JSON Lines, starting with the last
+`--lines` lines of the log:
 
 ```json
 {"service": "package-cache", "line": "ready"}

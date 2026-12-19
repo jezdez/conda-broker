@@ -467,6 +467,34 @@ def test_follow_interrupt_exits_without_traceback(
     assert result == 130
 
 
+def test_logs_follow_prints_last_lines_first(monkeypatch, service_paths, capsys):
+    from conda_broker import logs as logs_module
+
+    path = service_paths.log_dir / "example.log"
+    path.write_text("one\ntwo\nthree\n", encoding="utf-8")
+
+    def interrupt(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(logs_module.time, "sleep", interrupt)
+    args = generate_broker_parser().parse_args(
+        [
+            "--runtime-dir",
+            str(service_paths.runtime_dir),
+            "--log-dir",
+            str(service_paths.log_dir),
+            "logs",
+            "example",
+            "--follow",
+            "--lines",
+            "2",
+        ]
+    )
+
+    assert execute_broker(args) == 130
+    assert capsys.readouterr().out.splitlines() == ["two", "three"]
+
+
 def test_cli_renders_filesystem_errors_without_traceback(
     monkeypatch,
     capsys,
