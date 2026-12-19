@@ -541,6 +541,24 @@ def test_status_table_never_cuts_values_at_80_columns() -> None:
         assert value in rows[0]
 
 
+def test_dev_commands_accept_only_json() -> None:
+    parser = generate_broker_parser()
+
+    assert parser.parse_args(["dev", "validate", "example", "--json"]).json is True
+    with pytest.raises(SystemExit):
+        parser.parse_args(["dev", "run", "example", "--runtime-dir", "elsewhere"])
+
+
+@pytest.mark.parametrize("option", ["--prefix", "--runtime-dir", "--log-dir"])
+def test_dev_rejects_path_options_before_the_command(tmp_path, capsys, option):
+    args = generate_broker_parser().parse_args(
+        [option, str(tmp_path), "dev", "validate", "example", "--json"]
+    )
+
+    assert execute_broker(args) == 1
+    assert "own temporary workspace" in json.loads(capsys.readouterr().out)["error"]
+
+
 def test_cli_renders_filesystem_errors_without_traceback(
     monkeypatch,
     capsys,

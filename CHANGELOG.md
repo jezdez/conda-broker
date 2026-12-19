@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plus `BREAK`. A spec that names `HUP` now loads on Windows, and one that
   names `BREAK` loads on POSIX, where it sends `SIGTERM`. Platform-only names
   such as `PWR` or `RTMIN` are rejected.
+- `cb dev` runs in its own temporary workspace, so its subcommands take only
+  `--json`. `--prefix`, `--runtime-dir` and `--log-dir` are now rejected
+  wherever they appear, instead of being silently ignored.
 
 ### Fixed
 
