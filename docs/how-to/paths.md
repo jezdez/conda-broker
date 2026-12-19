@@ -34,8 +34,9 @@ export CONDA_BROKER_LOG_DIR=/tmp/conda-broker-logs
 `conda-broker` registers these settings:
 
 ```yaml
-broker_runtime_dir: /tmp/conda-broker-runtime
-broker_log_dir: /tmp/conda-broker-logs
+plugins:
+  broker_runtime_dir: /tmp/conda-broker-runtime
+  broker_log_dir: /tmp/conda-broker-logs
 ```
 
 Settings are loaded lazily with the conda plugin and do not start the broker.

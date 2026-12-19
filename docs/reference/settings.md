@@ -7,13 +7,15 @@
 Runtime directory for broker state:
 
 ```yaml
-broker_runtime_dir: /path/to/runtime
+plugins:
+  broker_runtime_dir: /path/to/runtime
 ```
 
 Alias:
 
 ```yaml
-conda_broker_runtime_dir: /path/to/runtime
+plugins:
+  conda_broker_runtime_dir: /path/to/runtime
 ```
 
 ## `broker_log_dir`
@@ -21,13 +23,15 @@ conda_broker_runtime_dir: /path/to/runtime
 Log directory for broker and service logs:
 
 ```yaml
-broker_log_dir: /path/to/logs
+plugins:
+  broker_log_dir: /path/to/logs
 ```
 
 Alias:
 
 ```yaml
-conda_broker_log_dir: /path/to/logs
+plugins:
+  conda_broker_log_dir: /path/to/logs
 ```
 
 Explicit CLI or API paths take precedence over environment variables.

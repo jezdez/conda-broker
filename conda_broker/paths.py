@@ -47,8 +47,8 @@ class ServicePaths:
         except ImportError:
             pass
         else:
-            runtime_setting = getattr(context, "broker_runtime_dir", None)
-            log_setting = getattr(context, "broker_log_dir", None)
+            runtime_setting = getattr(context.plugins, "broker_runtime_dir", None)
+            log_setting = getattr(context.plugins, "broker_log_dir", None)
         runtime = (
             Path(runtime_dir)
             if runtime_dir is not None

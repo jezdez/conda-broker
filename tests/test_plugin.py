@@ -24,6 +24,37 @@ def test_conda_settings_registration() -> None:
     assert "broker_log_dir" in items
 
 
+@pytest.mark.parametrize("command", [("conda", "broker"), ("conda_broker",)])
+@pytest.mark.parametrize("alias", ["", "conda_"])
+def test_installed_commands_honor_plugin_paths(tmp_path, monkeypatch, command, alias):
+    import json
+    import subprocess
+    import sys
+
+    pytest.importorskip("conda")
+    config = tmp_path / "condarc"
+    config.write_text(
+        f"plugins:\n  {alias}broker_runtime_dir: runtime\n"
+        f"  {alias}broker_log_dir: logs\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CONDARC", str(config))
+    for key in ("RUNTIME_DIR", "LOG_DIR"):
+        monkeypatch.delenv(f"CONDA_BROKER_{key}", raising=False)
+        monkeypatch.delenv(f"CONDA_PLUGINS_BROKER_{key}", raising=False)
+    result = subprocess.run(
+        [sys.executable, "-m", *command, "doctor", "--json"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=True,
+    )
+    doctor = json.loads(result.stdout)["doctor"]
+    assert doctor["runtime_dir"] == str(tmp_path.resolve() / "runtime")
+    assert doctor["log_dir"] == str(tmp_path.resolve() / "logs")
+    assert not doctor["broker_running"]
+
+
 def test_provider_hookspec_uses_broker_name() -> None:
     from conda_broker import hookspec
 
