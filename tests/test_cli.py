@@ -429,9 +429,10 @@ def test_rich_list_output_uses_service_catalog_columns(capsys) -> None:
     )
 
     output = capsys.readouterr().out
-    assert "Autostart" in output
+    assert "Start policy" in output
+    assert "│ enabled " in output
     assert "Summary" in output
-    assert "Package metadata cache" in output
+    assert "Package metadata" in output
     assert "Health" not in output
     assert "PID" not in output
 

@@ -157,7 +157,7 @@ class BrokerConsole:
         table = Table(show_edge=False, pad_edge=False)
         table.add_column("Service", style="bold")
         table.add_column("Runtime")
-        table.add_column("Autostart")
+        table.add_column("Start policy")
         table.add_column("Enabled")
         table.add_column("Summary")
         table.add_column("Source")
@@ -168,7 +168,7 @@ class BrokerConsole:
             table.add_row(
                 escape(name),
                 escape(str(service.get("runtime", ""))),
-                "yes" if service.get("start_policy") == "enabled" else "no",
+                escape(str(service.get("start_policy", ""))),
                 "yes" if name in enabled_names else "no",
                 escape(str(service.get("summary", ""))),
                 escape(str(service.get("source", ""))),
