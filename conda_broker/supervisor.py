@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import psutil
 
-from .exceptions import RuntimeUnavailableError, UnknownServiceError
+from .exceptions import RuntimeUnavailableError
 from .logs import LogManager
 from .models import ServiceName, ServiceStatus
 from .runtimes import ProcessRuntime
@@ -488,14 +488,18 @@ class ServiceSupervisor:
                 )
         return statuses
 
-    def start_services(self, names: Iterable[str] | None = None) -> list[ServiceStatus]:
-        targets = list(names) if names is not None else self.registry.names()
+    def launch_order(self, targets: Iterable[str]) -> tuple[CondaService, ...]:
         launch_order = self.registry.startup_order(targets)
         for service in launch_order:
             if service.runtime != "process":
                 raise RuntimeUnavailableError(
                     f"Runtime {service.runtime!r} is not active"
                 )
+        return launch_order
+
+    def start_services(self, names: Iterable[str] | None = None) -> list[ServiceStatus]:
+        targets = list(names) if names is not None else self.registry.names()
+        launch_order = self.launch_order(targets)
         started: list[str] = []
         try:
             with self._lock:
@@ -536,6 +540,8 @@ class ServiceSupervisor:
 
     def stop_services(self, names: Iterable[str] | None = None) -> list[ServiceStatus]:
         targets = list(names) if names is not None else None
+        for name in targets or ():
+            self.registry.get(name)
         with self._lock:
             resolved_targets = targets if targets is not None else list(self._managed)
             managed_processes: list[tuple[str, ManagedProcess]] = []
@@ -543,8 +549,6 @@ class ServiceSupervisor:
                 self._pending.pop(name, None)
                 managed = self._managed.get(name)
                 if managed is None:
-                    if name not in self.registry:
-                        raise UnknownServiceError(f"Unknown service: {name}")
                     continue
                 managed.stop_reason = "user"
                 managed_processes.append((name, managed))
@@ -579,6 +583,7 @@ class ServiceSupervisor:
         names: Iterable[str] | None = None,
     ) -> list[ServiceStatus]:
         targets = list(names) if names is not None else self.registry.names()
+        self.launch_order(targets)
         self.stop_services(targets)
         return self.start_services(targets)
 
@@ -745,13 +750,7 @@ class ServiceSupervisor:
                     if self._pending.get(name) is not pending:
                         continue
                     self._pending.pop(name, None)
-                    launch_order = self.registry.startup_order([name])
-                    for service in launch_order:
-                        if service.runtime != "process":
-                            raise RuntimeUnavailableError(
-                                f"Runtime {service.runtime!r} is not active"
-                            )
-                    for service in launch_order:
+                    for service in self.launch_order([name]):
                         self.ensure_started(
                             service,
                             restart_count=(
