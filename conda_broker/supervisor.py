@@ -541,7 +541,9 @@ class ServiceSupervisor:
         ]
         return statuses, started
 
-    def stop_services(self, names: Iterable[str] | None = None) -> list[ServiceStatus]:
+    def stop_services(
+        self, names: Iterable[str] | None = None, *, started_at: str | None = None
+    ) -> list[ServiceStatus]:
         targets = list(names) if names is not None else None
         for name in targets or ():
             self.registry.get(name)
@@ -549,8 +551,10 @@ class ServiceSupervisor:
             resolved_targets = targets if targets is not None else list(self._managed)
             managed_processes: list[tuple[str, ManagedProcess]] = []
             for name in resolved_targets:
-                self._pending.pop(name, None)
                 managed = self._managed.get(name)
+                if started_at and (managed is None or managed.started_at != started_at):
+                    continue
+                self._pending.pop(name, None)
                 if managed is None:
                     continue
                 managed.stop_reason = "user"

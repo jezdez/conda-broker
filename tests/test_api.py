@@ -278,9 +278,11 @@ def test_broker_started_context_stops_only_when_it_started(
     def start(self: Broker, *, timeout_s: float = 5.0) -> BrokerState:
         calls.append(("start", timeout_s))
         broker_running["value"] = True
-        return BrokerState(running=True, started=True)
+        return BrokerState(running=True, started=True, instance_id="owned")
 
-    def stop(self: Broker, *, timeout_s: float = 5.0) -> dict[str, bool]:
+    def stop(
+        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+    ) -> dict[str, bool]:
         calls.append(("stop", timeout_s))
         broker_running["value"] = False
         return {"stopping": True}
@@ -324,7 +326,7 @@ def test_broker_started_context_leaves_existing_broker_running(
     assert calls == ["start"]
 
 
-def test_broker_started_context_cleans_up_after_start_error(
+def test_failed_start_does_not_claim_another_broker(
     monkeypatch,
     service_paths: ServicePaths,
 ) -> None:
@@ -341,7 +343,9 @@ def test_broker_started_context_cleans_up_after_start_error(
         broker_running["value"] = True
         raise RuntimeError("startup response failed")
 
-    def stop(self: Broker, *, timeout_s: float = 5.0) -> dict[str, bool]:
+    def stop(
+        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+    ) -> dict[str, bool]:
         calls.append("stop")
         broker_running["value"] = False
         return {"stopping": True}
@@ -353,7 +357,7 @@ def test_broker_started_context_cleans_up_after_start_error(
         with Broker.current(service_paths).started():
             pass
 
-    assert calls == ["stop"]
+    assert calls == []
 
 
 def test_context_rejects_invalid_cleanup_timeout_before_start(
@@ -388,7 +392,7 @@ def test_service_started_context_cleans_up_started_service_and_broker(
     def start_broker(self: Broker, *, timeout_s: float = 5.0) -> BrokerState:
         calls.append(("broker.start", timeout_s))
         broker_running["value"] = True
-        return BrokerState(running=True, started=True)
+        return BrokerState(running=True, started=True, instance_id="owned")
 
     def status(self: Service) -> ServiceStatus:
         return ServiceStatus(
@@ -408,6 +412,17 @@ def test_service_started_context_cleans_up_started_service_and_broker(
         service_running["value"] = True
         return StatusSnapshot(
             broker=BrokerState(running=True, started=True),
+            services=(
+                ServiceStatus(
+                    self.name,
+                    "API",
+                    "tests",
+                    "process",
+                    False,
+                    "ready",
+                    started_at="first",
+                ),
+            ),
             raw={"started": [self.name]},
         )
 
@@ -433,12 +448,14 @@ def test_service_started_context_cleans_up_started_service_and_broker(
             )
         )
 
-    def stop_service(self: Service) -> StatusSnapshot:
+    def stop_service(self: Service, *, started_at=None) -> StatusSnapshot:
         calls.append(("service.stop", None))
         service_running["value"] = False
         return StatusSnapshot()
 
-    def stop_broker(self: Broker, *, timeout_s: float = 5.0) -> dict[str, bool]:
+    def stop_broker(
+        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+    ) -> dict[str, bool]:
         calls.append(("broker.stop", timeout_s))
         broker_running["value"] = False
         return {"stopping": True}
@@ -588,12 +605,23 @@ def test_service_started_context_raises_when_service_is_not_ready(
 
     def start_broker(self: Broker, *, timeout_s: float = 5.0) -> BrokerState:
         broker_running["value"] = True
-        return BrokerState(running=True, started=True)
+        return BrokerState(running=True, started=True, instance_id="owned")
 
     def start(self: Service, *, timeout_s: float = 5.0) -> StatusSnapshot:
         broker_running["value"] = True
         return StatusSnapshot(
             broker=BrokerState(running=True, started=True),
+            services=(
+                ServiceStatus(
+                    self.name,
+                    "API",
+                    "tests",
+                    "process",
+                    False,
+                    "ready",
+                    started_at="first",
+                ),
+            ),
             raw={"started": [self.name]},
         )
 
@@ -620,10 +648,14 @@ def test_service_started_context_raises_when_service_is_not_ready(
     monkeypatch.setattr(
         Service,
         "stop",
-        lambda self: calls.append("service.stop") or StatusSnapshot(),
+        lambda self, *, started_at=None: (
+            calls.append("service.stop") or StatusSnapshot()
+        ),
     )
 
-    def stop_broker(self: Broker, *, timeout_s: float = 5.0) -> dict[str, bool]:
+    def stop_broker(
+        self: Broker, *, timeout_s: float = 5.0, instance_id=None
+    ) -> dict[str, bool]:
         calls.append("broker.stop")
         broker_running["value"] = False
         return {"stopping": True}

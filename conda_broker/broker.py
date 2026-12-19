@@ -302,7 +302,9 @@ class BrokerServer:
             }
         if method == "stop_services":
             names = rpc.service_names(optional=True)
-            statuses = self.supervisor.stop_services(names)
+            statuses = self.supervisor.stop_services(
+                names, started_at=params.get("started_at")
+            )
             return {"services": [status.to_dict() for status in statuses]}
         if method == "restart_services":
             names = rpc.service_names(optional=True)
@@ -331,6 +333,8 @@ class BrokerServer:
             )
             return {"event": event.to_dict()}
         if method == "shutdown":
+            if params.get("instance_id") not in (None, self.instance_id):
+                return {"stopping": False}
             self.stop()
             return {"stopping": True}
         raise ValueError(f"Unknown broker method: {method}")
