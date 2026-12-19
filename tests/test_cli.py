@@ -255,6 +255,30 @@ def test_logs_rejects_an_unknown_service_without_a_log(
     assert json.loads(capsys.readouterr().out)["error"] == "Unknown service: typo"
 
 
+@pytest.mark.parametrize(("errors", "code"), [([], 0), ([{"error": "boom"}], 1)])
+def test_doctor_fails_on_provider_errors(
+    monkeypatch, service_paths, capsys, errors, code
+) -> None:
+    monkeypatch.setattr(
+        Broker,
+        "list_services",
+        lambda self: {"services": [], "enabled": [], "provider_errors": errors},
+    )
+    args = generate_broker_parser().parse_args(
+        [
+            "doctor",
+            "--json",
+            "--runtime-dir",
+            str(service_paths.runtime_dir),
+            "--log-dir",
+            str(service_paths.log_dir),
+        ]
+    )
+
+    assert execute_broker(args) == code
+    assert json.loads(capsys.readouterr().out)["doctor"]["provider_errors"] == errors
+
+
 def test_dev_parser_args() -> None:
     parser = generate_broker_parser()
     args = parser.parse_args(

@@ -22,4 +22,9 @@ def execute_doctor(args, *, console=None) -> int:
     }
     payload = {"doctor": checks}
     BrokerConsole(console).emit(args, payload)
-    return 0 if checks["runtime_dir_writable"] and checks["log_dir_writable"] else 1
+    healthy = (
+        checks["runtime_dir_writable"]
+        and checks["log_dir_writable"]
+        and not checks["provider_errors"]
+    )
+    return 0 if healthy else 1
