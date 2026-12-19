@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `conda-broker: running`. `cb stop` and `cb restart` printed a table
   instead, and `cb status` printed `(started -)`. `(started now)` now
   appears only when the command launched the broker.
+- `cb list` names its "Autostart" column "Start policy" and shows the
+  provider's `start_policy` value, `manual` or `enabled`, so it no longer
+  reads like a second "Enabled" column.
 
 ## [0.2.0] - 2026-12-19
 
