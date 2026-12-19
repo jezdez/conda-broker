@@ -424,6 +424,7 @@ class Broker:
                         capture_output=True,
                         text=True,
                         timeout=30,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
                 except subprocess.TimeoutExpired:
                     raise ServiceValidationError(
