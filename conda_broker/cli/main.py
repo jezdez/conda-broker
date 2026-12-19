@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from importlib import import_module
+from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -287,35 +289,16 @@ class BrokerCLI:
             args.broker = Broker.current(
                 ServicePaths.resolve(args.runtime_dir, args.log_dir), prefix=prefix
             )
-            match args.subcmd:
-                case "start":
-                    from .services.start import execute_start as execute
-                case "stop":
-                    from .services.stop import execute_stop as execute
-                case "restart":
-                    from .services.restart import execute_restart as execute
-                case "status":
-                    from .services.status import execute_status as execute
-                case "list":
-                    from .services.list import execute_list as execute
-                case "endpoint":
-                    from .services.endpoint import execute_endpoint as execute
-                case "wait":
-                    from .services.wait import execute_wait as execute
-                case "logs":
-                    from .services.logs import execute_logs as execute
-                case "enable":
-                    from .services.enable import execute_enable as execute
-                case "disable":
-                    from .services.disable import execute_disable as execute
-                case "events":
-                    from .services.events import execute_events as execute
-                case "doctor":
-                    from .services.doctor import execute_doctor as execute
-                case "dev":
-                    from .services.dev import execute_dev as execute
-                case _:
-                    raise CondaBrokerError(f"Unknown broker command: {args.subcmd}")
+            # A dotted name would make find_spec import a parent package.
+            spec = (
+                find_spec(f"{__package__}.services.{args.subcmd}")
+                if args.subcmd.isidentifier()
+                else None
+            )
+            name = f"execute_{args.subcmd}"
+            execute = getattr(import_module(spec.name), name, None) if spec else None
+            if execute is None:
+                raise CondaBrokerError(f"Unknown broker command: {args.subcmd}")
             return int(execute(args, console=self.console) or 0)
         except KeyboardInterrupt:
             return 130

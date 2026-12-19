@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from io import StringIO
 
@@ -493,6 +494,22 @@ def test_logs_follow_prints_last_lines_first(monkeypatch, service_paths, capsys)
 
     assert execute_broker(args) == 130
     assert capsys.readouterr().out.splitlines() == ["two", "three"]
+
+
+@pytest.mark.parametrize("command", ["missing", "common", "missing.module"])
+def test_unknown_command_reports_error(service_paths, capsys, command) -> None:
+    args = argparse.Namespace(
+        subcmd=command,
+        json=True,
+        runtime_dir=service_paths.runtime_dir,
+        log_dir=service_paths.log_dir,
+    )
+
+    assert execute_broker(args) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "error": f"Unknown broker command: {command}",
+        "ok": False,
+    }
 
 
 def test_cli_renders_filesystem_errors_without_traceback(
