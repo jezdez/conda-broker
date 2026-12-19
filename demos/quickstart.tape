@@ -21,7 +21,7 @@ Sleep 1s
 Type "# Start the service and wait for readiness"
 Enter
 Sleep 500ms
-Type@80ms "cb wait heartbeat --start --timeout 10"
+Type@80ms "cb start heartbeat --wait --timeout 10"
 Enter
 Wait /\$/
 Sleep 1s

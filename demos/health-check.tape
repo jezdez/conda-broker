@@ -5,7 +5,7 @@ Output demos/health-check.gif
 Type "# Start a service whose first health check fails"
 Enter
 Sleep 500ms
-Type@80ms "cb wait healthcheck --start --timeout 10"
+Type@80ms "cb start healthcheck --wait --timeout 10"
 Enter
 Wait /\$/
 Sleep 1s

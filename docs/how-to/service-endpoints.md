@@ -84,13 +84,13 @@ cb start my-provider.api
 cb wait my-provider.api --timeout 15
 ```
 
-To combine explicit startup and readiness waiting:
+To start the service and wait for it in one step:
 
 ```bash
-cb wait my-provider.api --start --timeout 15
+cb start my-provider.api --wait --timeout 15
 ```
 
-`cb wait` exits with status code zero when the service reports
+Both commands exit with status code zero when the service reports
 `ready=true`. It exits non-zero if the service stops, fails, or never becomes
 ready before the timeout.
 

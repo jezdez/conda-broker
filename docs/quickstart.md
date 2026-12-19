@@ -77,12 +77,12 @@ cb list
 ## Run heartbeat
 
 `cb list` should show `heartbeat`. Enabling it saves your choice for the
-next broker startup. The wait command starts the broker and waits up to
-ten seconds for the service.
+next broker startup. `cb start --wait` starts the broker and the service,
+then waits up to ten seconds for the service to be ready.
 
 ```bash
 cb enable heartbeat
-cb wait heartbeat --start --timeout 10
+cb start heartbeat --wait --timeout 10
 cb status heartbeat
 cb logs heartbeat --lines 3
 cb events

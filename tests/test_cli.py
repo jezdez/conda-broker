@@ -105,6 +105,83 @@ def test_start_without_services_starts_broker_only(
     assert [service["name"] for service in payload["services"]] == ["package-cache"]
 
 
+@pytest.mark.parametrize(("ready", "code"), [(True, 0), (False, 1)])
+def test_start_wait_waits_for_each_service(
+    monkeypatch, service_paths, capsys, ready, code
+) -> None:
+    parser = generate_broker_parser()
+    args = parser.parse_args(
+        [
+            "start",
+            "api",
+            "worker",
+            "--wait",
+            "--json",
+            "--runtime-dir",
+            str(service_paths.runtime_dir),
+            "--log-dir",
+            str(service_paths.log_dir),
+        ]
+    )
+    waits: list[tuple[str, float]] = []
+
+    def status(name: str, state: str, ready: bool) -> ServiceStatus:
+        return ServiceStatus(
+            name=name,
+            summary="",
+            source="tests",
+            runtime="process",
+            enabled=False,
+            state=state,
+            ready=ready,
+        )
+
+    def start_services(self: Broker, services, *, timeout_s: float) -> StatusSnapshot:
+        assert timeout_s == 30.0
+        return StatusSnapshot(
+            services=tuple(status(name, "starting", False) for name in services)
+        )
+
+    def wait(self: Broker, service: str, *, timeout_s: float) -> StatusSnapshot:
+        waits.append((service, timeout_s))
+        return StatusSnapshot(
+            services=(status(service, "ready" if ready else "starting", ready),)
+        )
+
+    monkeypatch.setattr(Broker, "start_services", start_services)
+    monkeypatch.setattr(Broker, "wait", wait)
+
+    assert execute_broker(args, parser=parser) == code
+
+    payload = json.loads(capsys.readouterr().out)
+    assert waits == [("api", 30.0), ("worker", 30.0)]
+    assert [service["ready"] for service in payload["services"]] == [ready, ready]
+
+
+def test_start_wait_needs_services(monkeypatch, service_paths, capsys) -> None:
+    args = generate_broker_parser().parse_args(
+        [
+            "start",
+            "--wait",
+            "--json",
+            "--runtime-dir",
+            str(service_paths.runtime_dir),
+            "--log-dir",
+            str(service_paths.log_dir),
+        ]
+    )
+
+    def start(self: Broker, *, timeout_s: float = 5.0) -> BrokerState:
+        raise AssertionError("cb start --wait without services must not start")
+
+    monkeypatch.setattr(Broker, "start", start)
+
+    assert execute_broker(args) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == (
+        "Choose the services to wait for"
+    )
+
+
 def test_dev_parser_args() -> None:
     parser = generate_broker_parser()
     args = parser.parse_args(

@@ -106,8 +106,17 @@ class BrokerCLI:
         start_parser.add_argument(
             "--timeout",
             type=positive_float,
-            default=5.0,
-            help="Seconds to wait for broker startup.",
+            default=None,
+            help=(
+                "Seconds to wait for broker startup, or with --wait for each "
+                "service to become ready (default: 5, or 30 with --wait)."
+            ),
+        )
+        start_parser.add_argument(
+            "--wait",
+            action="store_true",
+            default=False,
+            help="Wait until the services are ready, like cb wait.",
         )
 
         stop_parser = sub.add_parser("stop", help="Stop services or the broker.")

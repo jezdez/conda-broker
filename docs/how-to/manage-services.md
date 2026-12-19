@@ -65,11 +65,11 @@ only the broker or service they started on entry.
 
 ```bash
 cb wait package-cache --timeout 15
-cb wait package-cache --start --timeout 15
+cb start package-cache --wait --timeout 15
 ```
 
 `cb wait` exits successfully only when the service reports `ready=true`.
-Use `--start` when startup itself should be part of the user-visible action.
+`cb start --wait` starts the service first and exits the same way.
 
 ## Show endpoints
 
