@@ -133,6 +133,26 @@ def test_run_service_reports_start_failure() -> None:
     )
 
 
+def test_health_retries_during_startup(tmp_path):
+    from dataclasses import replace
+
+    marker = tmp_path / "ready"
+    probe = (
+        "import pathlib,sys; p=pathlib.Path(sys.argv[1]); "
+        "ready=p.exists(); p.touch(); sys.exit(0 if ready else 1)"
+    )
+    service = replace(
+        _sleeping_service("warming"),
+        health_check=HealthCheck(
+            type="exec", command=(sys.executable, "-c", probe, str(marker))
+        ),
+    )
+    result = ConformanceSuite(ServiceRegistry([service])).test(
+        "warming", scenario="health", timeout_s=3
+    )
+    assert result.ok
+
+
 def test_health_scenario_observes_healthy_service() -> None:
     service = _sleeping_service("healthy")
     registry = ServiceRegistry([service])

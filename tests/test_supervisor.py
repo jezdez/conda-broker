@@ -1046,6 +1046,25 @@ def test_supervisor_does_not_kill_reused_pid_record(
     assert state.managed_processes() == {}
 
 
+def test_first_probe_does_not_depend_on_machine_uptime(monkeypatch, service_paths):
+    from types import SimpleNamespace
+
+    service = _sleeping_service("fresh")
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    try:
+        supervisor.start_services(["fresh"])
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                supervisor_module, "time", SimpleNamespace(monotonic=lambda: 0.5)
+            )
+            supervisor.monitor_once()
+        assert supervisor.status_many()[0].health == "healthy"
+    finally:
+        supervisor.shutdown()
+
+
 def test_supervisor_health_failure_restarts(
     service_paths: ServicePaths,
     tmp_path: Path,
