@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import signal
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from math import isfinite
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING
 from .exceptions import InvalidServiceNameError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
     from typing import Any
 
 SERVICE_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
@@ -46,6 +48,37 @@ class ServiceName(str):
             "".join(char if char.isalnum() else "_" for char in self.upper()).strip("_")
             or "DEFAULT"
         )
+
+
+class ServiceNames(list[str]):
+    """Validated service names without duplicates, from one name or many."""
+
+    def __init__(self, services: str | Iterable[str] = ()) -> None:
+        names = [services] if isinstance(services, str) else services
+        super().__init__(dict.fromkeys(ServiceName(str(name)) for name in names))
+
+
+class Timeout(float):
+    """A positive, finite number of seconds."""
+
+    def __new__(cls, seconds: float) -> Timeout:
+        if not isfinite(seconds) or seconds <= 0:
+            raise ValueError("Timeout must be a positive finite number")
+        return super().__new__(cls, seconds)
+
+
+class Environment(dict[str, str]):
+    """Environment variables with valid names and no null bytes."""
+
+    def __init__(
+        self, values: Mapping[str, object] | Iterable[tuple[str, object]] = ()
+    ) -> None:
+        super().__init__((str(key), str(value)) for key, value in dict(values).items())
+        for key, value in self.items():
+            if not ENV_NAME_RE.fullmatch(key):
+                raise ValueError(f"Invalid environment variable name: {key!r}")
+            if "\0" in value:
+                raise ValueError(f"Environment variable {key!r} contains a null byte")
 
 
 @dataclass(frozen=True)
@@ -200,16 +233,6 @@ class EndpointStatus:
         }
 
 
-def _validated_environment(values: dict[str, str]) -> dict[str, str]:
-    environment = {str(key): str(value) for key, value in values.items()}
-    for key, value in environment.items():
-        if not ENV_NAME_RE.fullmatch(key):
-            raise ValueError(f"Invalid environment variable name: {key!r}")
-        if "\0" in value:
-            raise ValueError(f"Environment variable {key!r} contains a null byte")
-    return environment
-
-
 @dataclass(frozen=True)
 class ProcessSpec:
     """Host process runtime definition."""
@@ -222,7 +245,7 @@ class ProcessSpec:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "argv", tuple(self.argv))
-        object.__setattr__(self, "env", _validated_environment(self.env))
+        object.__setattr__(self, "env", Environment(self.env))
         if not self.argv:
             raise ValueError("Process services require a non-empty argv")
         if not isfinite(self.grace_period_s) or self.grace_period_s <= 0:
@@ -281,7 +304,7 @@ class CondaService:
             tuple(ServiceName(name) for name in self.dependencies),
         )
         object.__setattr__(self, "endpoints", tuple(self.endpoints))
-        object.__setattr__(self, "env", _validated_environment(self.env))
+        object.__setattr__(self, "env", Environment(self.env))
         if not SERVICE_NAME_RE.fullmatch(self.runtime):
             raise ValueError(f"Invalid runtime name: {self.runtime!r}")
         if self.start_policy not in START_POLICIES:
@@ -411,15 +434,6 @@ class ServiceStatus:
     ready: bool = False
     endpoints: dict[str, dict[str, Any]] = field(default_factory=dict)
 
-    @staticmethod
-    def parse_int(value: object) -> int | None:
-        if value is None:
-            return None
-        try:
-            return int(str(value))
-        except (TypeError, ValueError):
-            return None
-
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ServiceStatus:
         """Build a service status from a JSON payload."""
@@ -431,6 +445,11 @@ class ServiceStatus:
             )
             if isinstance(endpoint, dict)
         }
+        # Payloads may carry null, strings or garbage in these fields.
+        numbers: dict[str, int] = {}
+        for key in ("pid", "exit_code"):
+            with suppress(TypeError, ValueError):
+                numbers[key] = int(str(data.get(key)))
         return cls(
             name=str(data.get("name", "")),
             summary=str(data.get("summary", "")),
@@ -439,8 +458,8 @@ class ServiceStatus:
             enabled=bool(data.get("enabled", False)),
             state=str(data.get("state", "unknown")),
             running=bool(data.get("running", False)),
-            pid=cls.parse_int(data.get("pid")),
-            exit_code=cls.parse_int(data.get("exit_code")),
+            pid=numbers.get("pid"),
+            exit_code=numbers.get("exit_code"),
             started_at=(
                 str(data["started_at"]) if data.get("started_at") is not None else None
             ),

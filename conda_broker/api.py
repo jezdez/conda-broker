@@ -11,7 +11,6 @@ import time
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
-from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,7 +22,14 @@ from .exceptions import (
     UnknownServiceError,
 )
 from .ipc import IpcClient
-from .models import EndpointSpec, ServiceEvent, ServiceName, ServiceStatus
+from .models import (
+    EndpointSpec,
+    ServiceEvent,
+    ServiceName,
+    ServiceNames,
+    ServiceStatus,
+    Timeout,
+)
 from .paths import ServicePaths
 from .registry import ServiceRegistry
 from .state import StateStore
@@ -155,24 +161,6 @@ class Broker:
                 )
         object.__setattr__(self, "ipc", IpcClient(self.paths.server_file))
 
-    @staticmethod
-    def validate_timeout(timeout_s: float) -> None:
-        if not isfinite(timeout_s) or timeout_s <= 0:
-            raise ValueError("Timeout must be a positive finite number")
-
-    @staticmethod
-    def service_names(
-        services: str | list[str] | tuple[str, ...],
-    ) -> list[str]:
-        names = (
-            [services]
-            if isinstance(services, str)
-            else [str(name) for name in services]
-        )
-        for name in names:
-            ServiceName(name)
-        return list(dict.fromkeys(names))
-
     @classmethod
     def current(
         cls, paths: ServicePaths | None = None, *, prefix: str | Path | None = None
@@ -209,7 +197,7 @@ class Broker:
 
     def start(self, *, timeout_s: float = 5.0) -> BrokerState:
         """Start the broker if needed and wait until it accepts IPC."""
-        self.validate_timeout(timeout_s)
+        Timeout(timeout_s)
         self.paths.ensure()
         if self.running():
             return BrokerState(running=True, started=False)
@@ -355,7 +343,7 @@ class Broker:
         self, *, timeout_s: float = 5.0, launch_id: str | None = None
     ) -> dict[str, Any]:
         """Stop the broker process and wait for lifecycle ownership to release."""
-        self.validate_timeout(timeout_s)
+        Timeout(timeout_s)
         info = self.ipc.server_info()
         # The launch ID guards the call; the secret instance ID never leaves
         # this process, even if the port changed hands since the last ping.
@@ -467,7 +455,7 @@ class Broker:
         timeout_s: float = 5.0,
     ) -> StatusSnapshot:
         """Start selected services, starting the broker first if needed."""
-        names = self.service_names(services)
+        names = ServiceNames(services)
         if not names:
             raise ServiceValidationError("Choose at least one service to start")
         if not self.running():
@@ -487,7 +475,7 @@ class Broker:
         started_at: str | None = None,
     ) -> StatusSnapshot:
         """Stop selected services without stopping the broker."""
-        names = self.service_names(services)
+        names = ServiceNames(services)
         if not names:
             raise ServiceValidationError("Choose at least one service to stop")
         result = self.ipc.call(
@@ -503,7 +491,7 @@ class Broker:
         timeout_s: float = 5.0,
     ) -> StatusSnapshot:
         """Restart selected services, starting the broker first if needed."""
-        names = self.service_names(services)
+        names = ServiceNames(services)
         if not names:
             raise ServiceValidationError("Choose at least one service to restart")
         if not self.running():
@@ -527,7 +515,7 @@ class Broker:
 
         The broker is only started when ``start_service`` is true.
         """
-        self.validate_timeout(timeout_s)
+        Timeout(timeout_s)
         if start_service:
             self.start_services(service, timeout_s=timeout_s)
         result = self.ipc.call(
@@ -543,7 +531,7 @@ class Broker:
         enabled: bool,
     ) -> dict[str, Any]:
         """Enable or disable services for broker startup."""
-        names = self.service_names(services)
+        names = ServiceNames(services)
         if self.running():
             try:
                 return self.ipc.call(
@@ -786,8 +774,8 @@ class BrokerContext:
     _launch_id: str | None = field(default=None, init=False)
 
     def __enter__(self) -> Broker:
-        self.broker.validate_timeout(self.timeout_s)
-        self.broker.validate_timeout(self.stop_timeout_s)
+        Timeout(self.timeout_s)
+        Timeout(self.stop_timeout_s)
         state = self.broker.start(timeout_s=self.timeout_s)
         self._launch_id = state.launch_id if state.started else None
         return self.broker
@@ -811,10 +799,10 @@ class ServiceContext:
     _dependencies: dict[str, str] = field(default_factory=dict, init=False)
 
     def __enter__(self) -> Service:
-        self.service.broker.validate_timeout(self.timeout_s)
-        self.service.broker.validate_timeout(self.stop_timeout_s)
+        Timeout(self.timeout_s)
+        Timeout(self.stop_timeout_s)
         if self.wait:
-            self.service.broker.validate_timeout(self.wait_timeout_s)
+            Timeout(self.wait_timeout_s)
         broker_state = self.service.broker.start(timeout_s=self.timeout_s)
         self._launch_id = broker_state.launch_id if broker_state.started else None
         self._started_at = None

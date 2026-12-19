@@ -10,11 +10,18 @@ import pytest
 
 from conda_broker.exceptions import (
     DuplicateServiceError,
+    InvalidServiceNameError,
     ServiceValidationError,
     UnknownServiceError,
 )
 from conda_broker.hookspec import hookimpl
-from conda_broker.models import CondaService, EndpointSpec, HealthCheck, ProcessSpec
+from conda_broker.models import (
+    CondaService,
+    EndpointSpec,
+    HealthCheck,
+    ProcessSpec,
+    ServiceNames,
+)
 from conda_broker.registry import ServiceRegistry
 
 
@@ -164,6 +171,13 @@ def test_process_rejects_invalid_grace_period(value: float) -> None:
 def test_process_rejects_invalid_environment_name() -> None:
     with pytest.raises(ValueError, match="environment variable name"):
         ProcessSpec(argv=("python", "-V"), env={"BAD=NAME": "value"})
+
+
+def test_service_names_take_one_name_or_many_without_duplicates() -> None:
+    assert ServiceNames("db") == ["db"]
+    assert ServiceNames(("db", "app", "db")) == ["db", "app"]
+    with pytest.raises(InvalidServiceNameError):
+        ServiceNames(["db", "bad name"])
 
 
 def test_process_and_service_reject_null_bytes():
