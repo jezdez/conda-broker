@@ -20,7 +20,7 @@ from .state import StateStore
 from .supervisor import ServiceSupervisor
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from typing import Any
 
     from .models import CondaService, ServiceStatus
@@ -645,7 +645,9 @@ class ConformanceSuite:
             return result
 
     @contextmanager
-    def workspace(self, *, keep: bool) -> Iterator[tuple[Path, ServicePaths]]:
+    def workspace(
+        self, *, keep: bool
+    ) -> Generator[tuple[Path, ServicePaths], None, None]:
         root = Path(tempfile.mkdtemp(prefix="conda-broker-dev-"))
         paths = ServicePaths(
             runtime_dir=root / "runtime" / "conda" / "broker",
