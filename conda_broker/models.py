@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import signal
 from dataclasses import dataclass, field
@@ -21,6 +22,11 @@ START_POLICIES = {"manual", "enabled"}
 RESTART_POLICIES = {"never", "on-failure", "always"}
 HEALTH_CHECK_TYPES = {"process", "tcp", "http", "exec"}
 ENDPOINT_PROTOCOLS = {"tcp", "http"}
+# POSIX signal names plus BREAK, accepted on every OS so one spec loads anywhere.
+STOP_SIGNALS = set(
+    "ABRT ALRM BUS CHLD CONT FPE HUP ILL INT IO KILL PIPE PROF QUIT SEGV STOP SYS"
+    " TERM TRAP TSTP TTIN TTOU URG USR1 USR2 VTALRM WINCH XCPU XFSZ BREAK".split()
+)
 
 
 class ServiceName(str):
@@ -225,18 +231,23 @@ class ProcessSpec:
             raise ValueError("Process services require a non-empty argv")
         if not isfinite(self.grace_period_s) or self.grace_period_s <= 0:
             raise ValueError("Process grace period must be positive")
-        _ = self.signal_number
+        if self.signal_name not in STOP_SIGNALS:
+            raise ValueError(f"Unknown process stop signal: {self.stop_signal}")
+
+    @property
+    def signal_name(self) -> str:
+        """Return the stop signal without its ``SIG`` prefix, e.g. ``TERM``."""
+        name = self.stop_signal.upper()
+        return "BREAK" if name == "CTRL_BREAK_EVENT" else name.removeprefix("SIG")
 
     @property
     def signal_number(self) -> int:
-        """Return the configured stop signal as an OS signal number."""
-        name = self.stop_signal.upper()
-        candidates = (name,) if name.startswith("SIG") else (name, f"SIG{name}")
-        for candidate in candidates:
-            value = getattr(signal, candidate, None)
-            if isinstance(value, int):
-                return int(value)
-        raise ValueError(f"Unknown process stop signal: {self.stop_signal}")
+        """Return the signal this OS sends to stop the service."""
+        if self.signal_name == "BREAK":
+            if os.name == "nt":
+                return int(getattr(signal, "CTRL_BREAK_EVENT"))
+            return signal.SIGTERM
+        return int(getattr(signal, f"SIG{self.signal_name}", signal.SIGTERM))
 
     def to_dict(self) -> dict[str, Any]:
         return {

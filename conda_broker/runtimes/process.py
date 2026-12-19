@@ -62,9 +62,9 @@ class ProcessRuntime:
             return
         if process.poll() is not None:
             return
-        if spec.stop_signal.upper() in {"BREAK", "CTRL_BREAK_EVENT", "SIGBREAK"}:
+        if spec.signal_name == "BREAK":
             try:
-                process.send_signal(signal.CTRL_BREAK_EVENT)
+                process.send_signal(spec.signal_number)
                 return
             except (AttributeError, ValueError, OSError):
                 pass

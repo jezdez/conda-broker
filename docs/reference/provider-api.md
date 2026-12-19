@@ -138,6 +138,17 @@ the same merged environment and working directory as the service, plus
 resolved endpoint variables. A service without a `cwd` starts in the broker's
 runtime directory.
 
+`stop_signal` takes one of these names, with or without the `SIG` prefix:
+`ABRT`, `ALRM`, `BUS`, `CHLD`, `CONT`, `FPE`, `HUP`, `ILL`, `INT`, `IO`,
+`KILL`, `PIPE`, `PROF`, `QUIT`, `SEGV`, `STOP`, `SYS`, `TERM`, `TRAP`, `TSTP`,
+`TTIN`, `TTOU`, `URG`, `USR1`, `USR2`, `VTALRM`, `WINCH`, `XCPU`, `XFSZ` or
+`BREAK`. The same names are valid on every OS, and platform-only names such
+as `PWR` or `RTMIN` are rejected. On POSIX, `BREAK` sends `SIGTERM`. On
+Windows, `BREAK` sends `CTRL_BREAK_EVENT`, which reaches the service only when
+it shares the supervisor's console, as under `cb dev`. The broker has no
+console, so Windows refuses the event there and the service is stopped with
+`taskkill`, as it is for every other name.
+
 ## Registry
 
 ```{eval-rst}
