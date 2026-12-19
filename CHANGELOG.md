@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Each release also publishes a noarch conda package to the `jezdez`
+  channel on anaconda.org: `conda install -c jezdez conda-broker`.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

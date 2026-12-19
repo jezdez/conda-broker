@@ -1,0 +1,62 @@
+schema_version: 1
+
+context:
+  version: ${{ env.get("SETUPTOOLS_SCM_PRETEND_VERSION", default="0.0.0dev0") }}
+  python_min: "3.10"
+
+package:
+  name: conda-broker
+  version: ${{ version }}
+
+source:
+  path: ..
+
+build:
+  number: 0
+  noarch: python
+  script:
+    env:
+      SETUPTOOLS_SCM_PRETEND_VERSION: ${{ version }}
+    content: ${{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
+  python:
+    entry_points:
+      - cb = conda_broker.__main__:main
+
+requirements:
+  host:
+    - python ${{ python_min }}.*
+    - hatchling >=1.12.2
+    - hatch-vcs >=0.2.0
+    - pip
+  run:
+    - python >=${{ python_min }}
+    - conda >=26.3
+    - platformdirs >=3.0
+    - pluggy >=1.5
+    - psutil >=5.9
+    - rich >=13.0
+
+tests:
+  - python:
+      imports:
+        - conda_broker
+      pip_check: true
+      python_version: ${{ python_min }}.*
+  - requirements:
+      run:
+        - python ${{ python_min }}.*
+    script:
+      - cb --help
+      - conda broker --help
+
+about:
+  summary: User-visible service supervision for long-running conda-adjacent processes
+  license: BSD-3-Clause
+  license_file: LICENSE
+  homepage: https://github.com/jezdez/conda-broker
+  repository: https://github.com/jezdez/conda-broker
+  documentation: https://jezdez.github.io/conda-broker
+
+extra:
+  recipe-maintainers:
+    - jezdez
