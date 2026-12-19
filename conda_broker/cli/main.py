@@ -40,6 +40,13 @@ class BrokerCLI:
     ) -> None:
         path_default = argparse.SUPPRESS if suppress_defaults else None
         parser.add_argument(
+            "--prefix",
+            "-p",
+            type=Path,
+            default=argparse.SUPPRESS,
+            help="Select the broker and providers installed in this conda prefix.",
+        )
+        parser.add_argument(
             "--runtime-dir",
             type=Path,
             default=path_default,
@@ -255,6 +262,17 @@ class BrokerCLI:
             return 0
         args.json = getattr(args, "json", False)
         try:
+            from .. import Broker
+            from ..paths import ServicePaths
+
+            prefix = getattr(args, "prefix", None)
+            if args.subcmd == "dev" and prefix is not None:
+                raise CondaBrokerError(
+                    "Run dev with the selected installation's cb command."
+                )
+            args.broker = Broker.current(
+                ServicePaths.resolve(args.runtime_dir, args.log_dir), prefix=prefix
+            )
             match args.subcmd:
                 case "start":
                     from .services.start import execute_start as execute

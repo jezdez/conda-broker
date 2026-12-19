@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-from ... import Broker
-from ...paths import ServicePaths
 from .common import BrokerConsole
 
 
 def execute_wait(args, *, console=None) -> int:
     payload = (
-        Broker.current(ServicePaths.resolve(args.runtime_dir, args.log_dir))
-        .service(args.service)
+        args.broker.service(args.service)
         .wait(timeout_s=args.timeout, start=args.start)
         .to_dict()
     )

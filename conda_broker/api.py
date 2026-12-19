@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -9,6 +11,7 @@ import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 from math import isfinite
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .exceptions import (
@@ -19,7 +22,7 @@ from .exceptions import (
     UnknownServiceError,
 )
 from .ipc import IpcClient, ServerInfo
-from .models import ServiceEvent, ServiceName, ServiceStatus
+from .models import EndpointSpec, ServiceEvent, ServiceName, ServiceStatus
 from .paths import ServicePaths
 from .registry import ServiceRegistry
 from .state import StateStore
@@ -127,9 +130,19 @@ class Broker:
     """Client for the current user's conda-broker process."""
 
     paths: ServicePaths = field(default_factory=ServicePaths.resolve)
+    prefix: Path | None = field(default=None, kw_only=True)
     ipc: IpcClient = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        if self.prefix is not None:
+            prefix = Path(self.prefix).expanduser().resolve()
+            key = hashlib.sha256(os.fsencode(os.path.normcase(prefix))).hexdigest()[:20]
+            object.__setattr__(self, "prefix", prefix)
+            object.__setattr__(
+                self,
+                "paths",
+                ServicePaths(self.paths.runtime_dir / key, self.paths.log_dir / key),
+            )
         object.__setattr__(self, "ipc", IpcClient(self.paths.server_file))
 
     @staticmethod
@@ -151,9 +164,34 @@ class Broker:
         return list(dict.fromkeys(names))
 
     @classmethod
-    def current(cls, paths: ServicePaths | None = None) -> Broker:
-        """Return a broker handle for the current conda-broker user context."""
-        return cls(paths or ServicePaths.resolve())
+    def current(
+        cls, paths: ServicePaths | None = None, *, prefix: str | Path | None = None
+    ) -> Broker:
+        """Select a broker by installation, or use the shared per-user default."""
+        return cls(
+            paths or ServicePaths.resolve(),
+            prefix=Path(prefix) if prefix is not None else None,
+        )
+
+    def _interpreter(self) -> tuple[list[str], dict[str, str]]:
+        env = {
+            **os.environ,
+            "CONDA_BROKER_RUNTIME_DIR": str(self.paths.runtime_dir),
+            "CONDA_BROKER_LOG_DIR": str(self.paths.log_dir),
+        }
+        if self.prefix is None:
+            return [sys.executable], env
+
+        python = self.prefix / ("python.exe" if os.name == "nt" else "bin/python")
+        if os.name == "nt" and not python.is_file():
+            python = self.prefix / "Scripts/python.exe"
+        if not python.is_file():
+            raise ServiceValidationError(f"No Python interpreter in {self.prefix}")
+        env.pop("PYTHONPATH", None)
+        env.pop("PYTHONHOME", None)
+        env["CONDA_PREFIX"] = str(self.prefix)
+        env["PATH"] = str(python.parent) + os.pathsep + env.get("PATH", "")
+        return [str(python), "-I"], env
 
     def running(self) -> bool:
         """Return whether the broker is reachable without starting it."""
@@ -197,11 +235,7 @@ class Broker:
                     )
                 time.sleep(0.1)
 
-            env = {
-                **os.environ,
-                "CONDA_BROKER_RUNTIME_DIR": str(self.paths.runtime_dir),
-                "CONDA_BROKER_LOG_DIR": str(self.paths.log_dir),
-            }
+            python, env = self._interpreter()
             creationflags = 0
             if os.name == "nt":
                 creationflags = getattr(
@@ -213,7 +247,7 @@ class Broker:
                 self.paths.secure(self.paths.broker_log_file)
                 process = subprocess.Popen(
                     [
-                        sys.executable,
+                        *python,
                         "-m",
                         "conda_broker.broker",
                         "--runtime-dir",
@@ -312,27 +346,29 @@ class Broker:
                 {"service": service} if service else {},
             )
         except BrokerNotRunningError:
-            registry = ServiceRegistry.discover()
-            if service is not None and service not in registry:
+            catalog = self.list_services()
+            services = []
+            for definition in catalog["services"]:
+                name = definition["name"]
+                if service is not None and name != service:
+                    continue
+                services.append(
+                    {
+                        **definition,
+                        "enabled": name in catalog["enabled"],
+                        "state": "stopped",
+                        "running": False,
+                        "pid": None,
+                        "health": "unknown",
+                        "ready": False,
+                        "endpoints": {
+                            spec["name"]: EndpointSpec(**spec).resolve().to_dict()
+                            for spec in definition["endpoints"]
+                        },
+                    }
+                )
+            if service is not None and not services:
                 raise UnknownServiceError(f"Unknown service: {service}") from None
-            enabled = StateStore(self.paths).enabled_services()
-            services = [
-                {
-                    **registered.to_dict(),
-                    "enabled": registered.name in enabled,
-                    "state": "stopped",
-                    "running": False,
-                    "pid": None,
-                    "health": "unknown",
-                    "ready": False,
-                    "endpoints": {
-                        endpoint.name: endpoint.resolve().to_dict()
-                        for endpoint in registered.endpoints
-                    },
-                }
-                for registered in registry.all()
-                if service is None or registered.name == service
-            ]
             payload = {"broker": {"running": False}, "services": services}
         return StatusSnapshot.from_dict(payload)
 
@@ -346,6 +382,26 @@ class Broker:
         try:
             return self.ipc.call("list_services")
         except BrokerNotRunningError:
+            if self.prefix is not None:
+                python, env = self._interpreter()
+                result = subprocess.run(
+                    [*python, "-m", "conda_broker", "list", "--json"],
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                )
+                if result.returncode:
+                    raise ServiceValidationError(
+                        f"Cannot list services in {self.prefix}. "
+                        "Is conda-broker installed?"
+                    )
+                try:
+                    return json.loads(result.stdout)
+                except json.JSONDecodeError as exc:
+                    raise ServiceValidationError(
+                        "Invalid service list from selected Python"
+                    ) from exc
             registry = ServiceRegistry.discover()
             return {
                 "services": [service.to_dict() for service in registry.all()],
@@ -437,9 +493,9 @@ class Broker:
                 )
             except BrokerNotRunningError:
                 pass
-        registry = ServiceRegistry.discover()
+        available = {row["name"] for row in self.list_services()["services"]}
         for service in names:
-            if service not in registry:
+            if service not in available:
                 raise UnknownServiceError(f"Unknown service: {service}")
         state = StateStore(self.paths)
         state.set_enabled(names, enabled)

@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from ...logs import LogManager
-from ...paths import ServicePaths
 from .common import BrokerConsole
 
 
 def execute_logs(args, *, console=None) -> int:
-    logs = LogManager(ServicePaths.resolve(args.runtime_dir, args.log_dir))
+    logs = LogManager(args.broker.paths)
     output = BrokerConsole(console)
     if args.follow:
         for line in logs.follow(args.service):
