@@ -28,6 +28,7 @@ HEALTHY_BACKOFF_RESET_S = 300.0
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
 
     from .models import CondaService, EndpointStatus
     from .paths import ServicePaths
@@ -131,7 +132,7 @@ class ManagedProcess:
     last_health_check: float | None = None
     endpoints: dict[str, EndpointStatus] | None = None
     health_env: dict[str, str] = field(default_factory=dict, repr=False)
-    health_cwd: str | None = None
+    health_cwd: str | Path | None = None
     service_token: str | None = field(default=None, repr=False)
     operation_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -187,7 +188,7 @@ class ManagedProcess:
                     **process_spec.env,
                     **bindings.environment,
                 },
-                health_cwd=process_spec.cwd,
+                health_cwd=process_spec.cwd or runtime.cwd,
                 service_token=token,
             )
             managed.health_env.pop("CONDA_BROKER_SERVICE_TOKEN", None)
@@ -412,7 +413,7 @@ class ServiceSupervisor:
         self.paths = paths
         self.instance_id = instance_id or uuid.uuid4().hex
         self.logs = LogManager(paths)
-        self.runtime = runtime or ProcessRuntime()
+        self.runtime = runtime or ProcessRuntime(cwd=paths.runtime_dir)
         self._managed: dict[str, ManagedProcess] = {}
         self._pending: dict[str, PendingRestart] = {}
         self._lock = threading.RLock()
@@ -563,9 +564,11 @@ class ServiceSupervisor:
         """Start services and report which requested services were launched."""
         targets = list(names)
         with self._lock:
-            # A backing-off service belongs to whoever started it before.
+            # A crashed or backing-off service belongs to whoever started it.
             already_running = {
-                name for name, item in self._managed.items() if item.running
+                name
+                for name, item in self._managed.items()
+                if item.running or not item.stop_reason
             } | set(self._pending)
             statuses = self.start_services(targets)
             dependencies = {
@@ -607,7 +610,12 @@ class ServiceSupervisor:
             for name in resolved_targets:
                 managed = self._managed.get(name)
                 owner = managed or self._pending.get(name)
-                if started_at and (owner is None or owner.origin != started_at):
+                # Match the first launch an owner saw, or the current one.
+                if started_at and (
+                    owner is None
+                    or started_at
+                    not in {owner.origin, getattr(owner, "started_at", None)}
+                ):
                     continue
                 self._pending.pop(name, None)
                 if managed is None:
@@ -735,6 +743,7 @@ class ServiceSupervisor:
                 raise RuntimeUnavailableError(
                     f"Runtime {service.runtime!r} is not active"
                 )
+            inherited: str | None = None
             managed = self._managed.get(service.name)
             if managed:
                 returncode = managed.process.poll()
@@ -747,12 +756,17 @@ class ServiceSupervisor:
                 self._managed.pop(service.name)
                 managed.close(exit_code=returncode)
                 if not managed.stop_reason:
+                    inherited = managed.origin
                     self.state.emit(
                         "service.exited",
                         service=service.name,
                         data={"exit_code": returncode},
                     )
-            self._pending.pop(service.name, None)
+            pending = self._pending.pop(service.name, None)
+            if pending is not None:
+                inherited = pending.origin
+            # A relaunch after a crash keeps the owner of the first launch.
+            origin = origin or inherited
             self._managed[service.name] = ManagedProcess.launch(
                 service,
                 runtime=self.runtime,

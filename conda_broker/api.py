@@ -141,7 +141,9 @@ class Broker:
             # A prefix broker's services inherit the already keyed directories.
             if self.paths.runtime_dir.name != key:
                 # Create the shared parent private before nesting a prefix in it.
-                self.paths.ensure()
+                # Writes report errors later; queries must not fail here.
+                with suppress(OSError):
+                    self.paths.ensure()
                 object.__setattr__(
                     self,
                     "paths",

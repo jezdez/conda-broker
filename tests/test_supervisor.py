@@ -1112,6 +1112,90 @@ def test_context_owner_stops_its_service_after_a_crash(service_paths, restarted)
         supervisor.shutdown()
 
 
+def test_relaunch_by_another_client_keeps_the_first_owner(service_paths):
+    service = _sleeping_service("shared")
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    try:
+        statuses, _, _ = supervisor.start_services_with_ownership([service.name])
+        _crash(supervisor, service.name)
+        _, started, _ = supervisor.start_services_with_ownership([service.name])
+        assert started == []
+
+        supervisor.stop_services([service.name], started_at=statuses[0].started_at)
+
+        assert supervisor.status_many([service.name])[0].state == "stopped"
+    finally:
+        supervisor.shutdown()
+
+
+def test_stop_matches_the_current_launch_after_a_restart(service_paths):
+    service = _sleeping_service("restarted")
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    try:
+        supervisor.start_services([service.name])
+        _crash(supervisor, service.name)
+        supervisor.start_due_restarts(time.monotonic() + 60)
+        current = supervisor.status_many([service.name])[0].started_at
+
+        supervisor.stop_services([service.name], started_at=current)
+
+        assert supervisor.status_many([service.name])[0].state == "stopped"
+    finally:
+        supervisor.shutdown()
+
+
+def test_context_does_not_claim_an_unreaped_crash(service_paths):
+    registry = ServiceRegistry([_sleeping_service("x"), _sleeping_service("y")])
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        supervisor.start_services(["x"])
+        process = require_process(supervisor, "x").process
+        process.kill()
+        process.wait()
+
+        _, started, dependencies = supervisor.start_services_with_ownership(["y"])
+
+        assert started == ["y"]
+        assert dependencies == {}
+    finally:
+        supervisor.shutdown()
+
+
+def test_service_without_cwd_starts_in_runtime_dir(service_paths):
+    service = CondaService(
+        name="where",
+        summary="Report the working directory",
+        source="tests",
+        process=ProcessSpec(
+            argv=(
+                sys.executable,
+                "-c",
+                "import os, time; print(os.getcwd(), flush=True); time.sleep(30)",
+            ),
+            grace_period_s=1,
+        ),
+    )
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    try:
+        supervisor.start_services([service.name])
+        deadline = time.monotonic() + 5
+        lines: list[str] = []
+        while not lines and time.monotonic() < deadline:
+            lines = supervisor.logs.read_lines(service.name, lines=1)
+            time.sleep(0.05)
+
+        assert lines
+        assert os.path.realpath(lines[0]) == os.path.realpath(service_paths.runtime_dir)
+    finally:
+        supervisor.shutdown()
+
+
 def test_context_does_not_claim_backing_off_services(service_paths):
     registry = ServiceRegistry(
         [_sleeping_service("db"), _sleeping_service("app", dependencies=("db",))]

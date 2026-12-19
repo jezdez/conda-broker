@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Set the runtime and log directories in `.condarc` with `broker_runtime_dir`
   and `broker_log_dir`. Explicit paths and environment variables still win.
 - `cb stop --timeout` sets how long a bare `cb stop` waits for the broker to
-  shut down. The default is 30 seconds.
+  shut down, on top of the time each running service may take to stop. The
+  default is 30 seconds.
 
 ### Changed
 
@@ -100,8 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   settings, so a proxy no longer marks local services unhealthy.
 - A `started()` context stops the service it launched even after the broker
   restarted it, and it no longer claims a service that is waiting to restart.
-- On Windows, a `BREAK` stop signal sends a console break instead of always
-  falling back to `taskkill`.
+- On Windows, a `BREAK` stop signal sends a console break when the service
+  shares the supervisor's console, and falls back to `taskkill` otherwise.
 - Broker directories are created with mode 0700 from the start, a failed log
   rotation keeps the previous log file, and state files are synced to disk
   before they replace the old ones.

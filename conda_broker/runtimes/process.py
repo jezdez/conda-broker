@@ -9,12 +9,19 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
 
     from ..models import CondaService
 
 
 class ProcessRuntime:
     """Start and stop services as local child processes."""
+
+    # Services without their own cwd start here, not in the caller's cwd.
+    cwd: Path | None = None
+
+    def __init__(self, *, cwd: Path | None = None) -> None:
+        self.cwd = cwd
 
     def start(
         self,
@@ -30,7 +37,7 @@ class ProcessRuntime:
         if os.name != "nt":
             return subprocess.Popen(
                 spec.argv,
-                cwd=spec.cwd,
+                cwd=spec.cwd or self.cwd,
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -40,7 +47,7 @@ class ProcessRuntime:
         creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         return subprocess.Popen(
             spec.argv,
-            cwd=spec.cwd,
+            cwd=spec.cwd or self.cwd,
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,

@@ -117,7 +117,7 @@ class BrokerCLI:
             type=positive_float,
             default=30.0,
             help="Seconds to wait for the broker to shut down when no services "
-            "are named.",
+            "are named, on top of the time each running service may take to stop.",
         )
 
         restart_parser = sub.add_parser(
