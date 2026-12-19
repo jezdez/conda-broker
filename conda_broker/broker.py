@@ -10,6 +10,7 @@ import signal
 import socketserver
 import sys
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,17 +42,38 @@ class _RpcServer(socketserver.ThreadingTCPServer):
 
 
 class _RpcHandler(socketserver.StreamRequestHandler):
+    def read_request(self) -> bytes:
+        """Read one request line, all of it within five seconds.
+
+        A per-read timeout would let a client that sends a byte every few
+        seconds hold a handler thread forever.
+        """
+        deadline = time.monotonic() + 5.0
+        data = bytearray()
+        try:
+            while b"\n" not in data and len(data) <= MAX_MESSAGE_BYTES:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("IPC request timed out")
+                self.connection.settimeout(remaining)
+                chunk = self.connection.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+        finally:
+            self.connection.settimeout(5.0)
+        line = bytes(data).partition(b"\n")[0]
+        if len(line) > MAX_MESSAGE_BYTES:
+            raise ValueError("IPC request is too large")
+        return line
+
     def handle(self) -> None:
         broker = cast("_RpcServer", self.server).broker_ref
         # Clients check this ID to tell their broker from another process that
         # took over a dead broker's port. Only token holders learn it.
         proof: dict[str, str] = {}
         try:
-            self.connection.settimeout(5.0)
-            line = self.rfile.readline(MAX_MESSAGE_BYTES + 1)
-            if len(line) > MAX_MESSAGE_BYTES:
-                raise ValueError("IPC request is too large")
-            request = json.loads(line.decode("utf-8"))
+            request = json.loads(self.read_request().decode("utf-8"))
             if not isinstance(request, dict):
                 raise ValueError("IPC request must be a JSON object")
             BrokerRequest.authenticate(request, broker.token)
