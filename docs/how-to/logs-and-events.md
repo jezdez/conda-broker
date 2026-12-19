@@ -25,6 +25,11 @@ Follow mode with JSON emits JSON Lines:
 cb logs package-cache --follow --json
 ```
 
+Follow mode first prints the last `--lines` lines (default 50, with
+`--previous` reaching into the rotated file), then each new line as it is
+completed. Text the service has written without a trailing newline appears
+once the rest of the line arrives.
+
 Service logs rotate by size. Follow mode reopens the active log when rotation
 replaces it, so long-running terminals keep following the current service log.
 

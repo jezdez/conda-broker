@@ -10,7 +10,9 @@ def execute_logs(args, *, console=None) -> int:
     logs = LogManager(args.broker.paths)
     output = BrokerConsole(console)
     if args.follow:
-        for line in logs.follow(args.service):
+        for line in logs.follow(
+            args.service, lines=args.lines, include_previous=args.previous
+        ):
             if args.json:
                 output.json_line({"service": args.service, "line": line})
             else:
