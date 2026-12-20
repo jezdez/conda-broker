@@ -85,8 +85,8 @@ not import provider entry points just to answer a runtime question.
 or false result. `Broker.status()` is the strict, discovery-aware query.
 
 `Broker.emit_event()` and `Service.emit_event()` return a typed
-`ServiceEvent`. They append directly to local state when no broker is
-running and retry that local path if the broker disappears during IPC.
+`ServiceEvent`. They append to the local event journal under the same file
+lock the broker uses, whether the broker is running or stopped.
 
 For plugin-owned `conda my-plugin services start|stop|status` commands, use the
 [Plugin Command API](plugin-command-api.md).

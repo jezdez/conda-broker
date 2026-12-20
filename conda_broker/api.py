@@ -24,7 +24,6 @@ from .exceptions import (
 from .ipc import IpcClient
 from .models import (
     EndpointSpec,
-    ServiceEvent,
     ServiceName,
     ServiceNames,
     ServiceStatus,
@@ -38,7 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from typing import Any
 
-    from .models import EndpointStatus
+    from .models import EndpointStatus, ServiceEvent
 
 
 @dataclass(frozen=True)
@@ -572,21 +571,6 @@ class Broker:
         data: dict[str, Any] | None = None,
     ) -> ServiceEvent:
         """Record a provider event without forcing broker startup."""
-        if self.running():
-            try:
-                event = self.ipc.call(
-                    "emit_event",
-                    {
-                        "type": event_type,
-                        "service": service,
-                        "message": message,
-                        "data": data or {},
-                    },
-                )["event"]
-                if isinstance(event, dict):
-                    return ServiceEvent.from_dict(event)
-            except (BrokerNotRunningError, IpcError):
-                pass
         return StateStore(self.paths).emit(
             event_type,
             service=service,

@@ -367,14 +367,6 @@ class BrokerServer:
                     service=service,
                 )
             return {"enabled": sorted(self.state.enabled_services())}
-        if method == "emit_event":
-            event = self.state.emit(
-                str(params.get("type", "plugin.event")),
-                service=params.get("service"),
-                message=str(params.get("message", "")),
-                data=params.get("data") if isinstance(params.get("data"), dict) else {},
-            )
-            return {"event": event.to_dict()}
         if method == "shutdown":
             # A context stops only the broker it launched; `cb stop` sends no ID.
             if params.get("launch_id") not in (None, self.launch_id):
