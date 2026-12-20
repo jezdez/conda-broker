@@ -622,6 +622,9 @@ class ServiceSupervisor:
                     exit_code = managed.stop()
             except Exception as exc:
                 errors.append(exc)
+                with self._lock:
+                    if self._managed.get(name) is managed and managed.running:
+                        managed.stop_reason = None
                 with suppress(Exception):
                     self.state.emit(
                         "service.stop_failed",
@@ -953,8 +956,18 @@ class ServiceSupervisor:
                 return
             managed.stop_reason = "health"
 
-        with managed.operation_lock:
-            exit_code = managed.stop()
+        try:
+            with managed.operation_lock:
+                exit_code = managed.stop()
+        except Exception:
+            with self._lock:
+                if (
+                    self._managed.get(name) is managed
+                    and managed.stop_reason == "health"
+                    and managed.running
+                ):
+                    managed.stop_reason = None
+            raise
         with self._lock:
             if self._managed.get(name) is not managed:
                 return
