@@ -19,6 +19,10 @@ Log data defaults to `platformdirs.user_log_dir("conda") / "broker"`:
 - `<service>.log`: service stdout and stderr
 - `<service>.log.1`: previous rotated service log
 
+A service named `broker` writes to `_broker.log` so its output stays separate
+from the daemon log. The same rule applies to other capitalizations such as
+`Broker`, which writes to `_Broker.log`. Older output remains in `broker.log`.
+
 Runtime and log directories are created with user-only permissions where the
 platform supports it. Private files are written with user-readable-only
 permissions. On POSIX, existing directories with a different owner or mode

@@ -264,6 +264,9 @@ def test_logs_rejects_an_unknown_service_without_a_log(
     assert json.loads(capsys.readouterr().out)["lines"] == ["last words"]
     assert logs("heartbeat") == 0
     assert json.loads(capsys.readouterr().out)["lines"] == []
+    service_paths.broker_log_file.write_text("daemon output\n")
+    assert logs("broker") == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "Unknown service: broker"
     assert logs("typo") == 1
     assert json.loads(capsys.readouterr().out)["error"] == "Unknown service: typo"
 

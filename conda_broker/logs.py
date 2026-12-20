@@ -56,6 +56,9 @@ class LogManager:
 
     def path_for(self, service: str) -> Path:
         ServiceName(service)
+        # Reserve broker.log for the daemon, including on case-insensitive volumes.
+        if service.casefold() == "broker":
+            return self.paths.log_dir / f"_{service}.log"
         return self.paths.log_dir / f"{service}.log"
 
     def open_for_service(self, service: str) -> TextIO:
