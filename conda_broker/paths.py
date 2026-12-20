@@ -45,10 +45,13 @@ class ServicePaths:
         if not (runtime and logs):
             # Reading conda settings imports every installed conda plugin.
             try:
-                from conda.base.context import context
+                from conda.base.context import Context, context
             except ImportError:
                 pass
             else:
+                # A standalone import starts with an empty conda search path.
+                if not context.config_files:
+                    context = Context()
                 runtime = runtime or getattr(
                     context.plugins, "broker_runtime_dir", None
                 )

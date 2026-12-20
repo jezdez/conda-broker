@@ -80,6 +80,36 @@ def test_installed_commands_honor_plugin_paths(tmp_path, monkeypatch, command):
     assert not doctor["broker_running"]
 
 
+def test_standalone_client_reads_condarc_without_resetting_context(
+    tmp_path, monkeypatch
+):
+    import subprocess
+    import sys
+
+    pytest.importorskip("conda")
+    config = tmp_path / "condarc"
+    config.write_text(
+        "plugins:\n  broker_runtime_dir: runtime\n  broker_log_dir: logs\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CONDARC", str(config))
+    for key in ("RUNTIME_DIR", "LOG_DIR"):
+        monkeypatch.delenv(f"CONDA_BROKER_{key}", raising=False)
+        monkeypatch.delenv(f"CONDA_PLUGINS_BROKER_{key}", raising=False)
+    script = """
+from pathlib import Path
+from conda.base.context import context
+from conda_broker import Broker
+
+before = context.config_files
+paths = Broker.current().paths
+assert paths.runtime_dir == Path.cwd() / "runtime"
+assert paths.log_dir == Path.cwd() / "logs"
+assert context.config_files == before
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=tmp_path, check=True)
+
+
 def test_provider_hookspec_uses_broker_name() -> None:
     from conda_broker import hookspec
 
