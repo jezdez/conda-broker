@@ -465,8 +465,8 @@ class ServiceSupervisor:
             self._monitor.start()
 
     def shutdown(self) -> None:
-        self._stop.set()
         with self._lock:
+            self._stop.set()
             self._pending.clear()
         self.stop_services()
         monitor = self._monitor
@@ -717,6 +717,8 @@ class ServiceSupervisor:
     ) -> None:
         """Ensure one already-resolved service has a managed process."""
         with self._lock:
+            if self._stop.is_set():
+                raise RuntimeError("The broker is shutting down")
             if service.runtime != "process":
                 raise RuntimeUnavailableError(
                     f"Runtime {service.runtime!r} is not active"
