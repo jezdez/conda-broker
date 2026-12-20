@@ -40,16 +40,18 @@ class StateStore:
         with self._lock:
             with self.paths.lock(self.paths.state_lock_file):
                 current = self._read_enabled()
+                seeded = self._read_enabled("seeded")
                 for service in services:
                     if enabled:
                         current.add(service)
                     else:
                         current.discard(service)
+                        seeded.add(service)
                 self.paths.write_json(
                     self.paths.enabled_file,
                     {
                         "enabled": sorted(current),
-                        "seeded": sorted(self._read_enabled("seeded")),
+                        "seeded": sorted(seeded),
                     },
                 )
                 return current
