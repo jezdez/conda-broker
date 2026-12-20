@@ -19,6 +19,7 @@ def conda_broker_services():
             argv=(sys.executable, "-m", "integration_provider.service"),
             env={"PYTHONUNBUFFERED": "1"},
             grace_period_s=4 if os.getenv("INTEGRATION_SLOW_STOP") else 1,
+            stop_signal="BREAK" if os.getenv("INTEGRATION_BREAK_STOP") else "TERM",
         ),
         health_check=HealthCheck(interval_s=0.05, start_period_s=0),
     )

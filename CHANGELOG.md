@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, service processes, `exec` health checks and the `taskkill`
+  that stops a service no longer open console windows. The broker ran
+  without a console, so Windows gave each of them a window of its own,
+  and a service kept its window for as long as it ran. The broker now
+  starts with a hidden console that these programs share.
+  `Broker.list_services()` for a stopped prefix broker no longer opens
+  one when a GUI application calls it.
+- On Windows, the broker now stops a service with `stop_signal="BREAK"`
+  by sending it `CTRL_BREAK_EVENT`. Before, Windows refused the event
+  because the broker had no console, and the service was killed with
+  `taskkill`.
+
 ## [0.3.1] - 2026-12-19
 
 ### Added

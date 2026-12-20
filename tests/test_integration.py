@@ -175,6 +175,21 @@ def test_stop_waits_for_slow_service_shutdown(
             broker.stop(timeout_s=10)
 
 
+def test_break_stop_reaches_service(integration_provider, service_paths, monkeypatch):
+    # On Windows the event only arrives if the service shares the broker's console.
+    monkeypatch.setenv("INTEGRATION_BREAK_STOP", "1")
+    log = service_paths.log_dir / "integration-heartbeat.log"
+    broker = Broker.current(service_paths)
+    service = broker.service("integration-heartbeat")
+    with broker.started(timeout_s=10):
+        service.start()
+        _wait_until(lambda: _service_has_logged(service_paths))
+        service.stop()
+        _wait_until(
+            lambda: "integration heartbeat stopped" in log.read_text(encoding="utf-8")
+        )
+
+
 def test_broker_ignores_modules_in_caller_directory(
     tmp_path, service_paths, monkeypatch
 ):
