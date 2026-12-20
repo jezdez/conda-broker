@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import sys
+from contextlib import redirect_stdout
 from dataclasses import dataclass
 from importlib import import_module
 from importlib.util import find_spec
@@ -366,6 +368,13 @@ class BrokerCLI:
             execute = getattr(import_module(spec.name), name, None) if spec else None
             if execute is None:
                 raise CondaBrokerError(f"Unknown broker command: {args.subcmd}")
+            if args.json:
+                from rich.console import Console
+
+                # Keep JSON on the caller's stream even if a provider prints.
+                console = self.console or Console(file=sys.stdout, highlight=False)
+                with redirect_stdout(sys.stderr):
+                    return int(execute(args, console=console) or 0)
             return int(execute(args, console=self.console) or 0)
         except KeyboardInterrupt:
             return 130

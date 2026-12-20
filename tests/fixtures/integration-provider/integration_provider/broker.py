@@ -11,6 +11,8 @@ from conda_broker.models import CondaService, HealthCheck, ProcessSpec
 
 @hookimpl
 def conda_broker_services():
+    if os.getenv("INTEGRATION_PRINT_DIAGNOSTIC"):
+        print("provider loaded")
     yield CondaService(
         name="integration-heartbeat",
         summary="Integration-test heartbeat",

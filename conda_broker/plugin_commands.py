@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import sys
+from contextlib import redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -368,7 +370,8 @@ class _BrokerServiceCommand:
         self,
         services: tuple[str, ...],
     ) -> dict[str, Any]:
-        payload = self.broker.status().to_dict()
+        with redirect_stdout(sys.stderr):
+            payload = self.broker.status().to_dict()
         rows = [
             service
             for service in payload.get("services", [])

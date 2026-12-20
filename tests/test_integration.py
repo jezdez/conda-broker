@@ -175,6 +175,26 @@ def test_stop_waits_for_slow_service_shutdown(
             broker.stop(timeout_s=10)
 
 
+@pytest.mark.parametrize("command", [("conda_broker",), ("conda", "broker")])
+def test_provider_output_does_not_break_json(
+    integration_provider, service_paths, monkeypatch, command
+):
+    monkeypatch.setenv("INTEGRATION_PRINT_DIAGNOSTIC", "1")
+    monkeypatch.setenv("CONDA_BROKER_RUNTIME_DIR", str(service_paths.runtime_dir))
+    monkeypatch.setenv("CONDA_BROKER_LOG_DIR", str(service_paths.log_dir))
+    result = subprocess.run(
+        [sys.executable, "-m", *command, "list", "--json"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=20,
+    )
+    assert "provider loaded" in result.stderr
+    assert "integration-heartbeat" in {
+        s["name"] for s in json.loads(result.stdout)["services"]
+    }
+
+
 def test_break_stop_reaches_service(integration_provider, service_paths, monkeypatch):
     # On Windows the event only arrives if the service shares the broker's console.
     monkeypatch.setenv("INTEGRATION_BREAK_STOP", "1")
