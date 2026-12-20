@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+### Changed
+
+- On Windows, the broker now stops a service with `stop_signal="BREAK"`
+  by sending it `CTRL_BREAK_EVENT`. Before, Windows refused the event
+  because the broker had no console, and the service was killed with
+  `taskkill`.
+
 ### Fixed
 
 - On Windows, service processes, `exec` health checks and the `taskkill`
@@ -16,10 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starts with a hidden console that these programs share.
   `Broker.list_services()` for a stopped prefix broker no longer opens
   one when a GUI application calls it.
-- On Windows, the broker now stops a service with `stop_signal="BREAK"`
-  by sending it `CTRL_BREAK_EVENT`. Before, Windows refused the event
-  because the broker had no console, and the service was killed with
-  `taskkill`.
 
 ## [0.3.1] - 2026-12-19
 
