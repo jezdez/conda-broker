@@ -267,6 +267,18 @@ def test_non_positive_event_limit_returns_no_events(
     assert state.read_events(limit=-1) == []
 
 
+@pytest.mark.parametrize("name", ["broker", "Broker"])
+def test_broker_service_log_is_separate_from_daemon(service_paths, name):
+    logs = LogManager(service_paths, max_bytes=1)
+    service_paths.broker_log_file.write_text("daemon\n")
+    for line in ("first", "second"):
+        with logs.open_for_service(name) as stream:
+            stream.write(line + "\n")
+
+    assert logs.read_lines(name, include_previous=True) == ["first", "second"]
+    assert service_paths.broker_log_file.read_text() == "daemon\n"
+
+
 def test_log_lines(service_paths: ServicePaths) -> None:
     logs = LogManager(service_paths)
     with logs.open_for_service("package-cache") as stream:
