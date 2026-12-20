@@ -229,6 +229,13 @@ class ManagedProcess:
     def ready(self) -> bool:
         return self.running and self.health == "healthy" and not self.stop_reason
 
+    @property
+    def restart_on_exit(self) -> bool:
+        return self.service.restart_policy == "always" or (
+            self.service.restart_policy == "on-failure"
+            and self.process.returncode not in (None, 0)
+        )
+
     def endpoint_dict(self) -> dict[str, dict[str, object]]:
         return {
             name: endpoint.to_dict()
@@ -697,13 +704,14 @@ class ServiceSupervisor:
     def wait_until_ready(self, name: str, *, timeout_s: float) -> ServiceStatus:
         deadline = time.monotonic() + timeout_s
         while True:
-            status = self.status_many([name])[0]
+            with self._lock:
+                status = self.status_many([name])[0]
+                # The child may have exited since the last monitor pass.
+                retrying = status.state == "backing-off" or (
+                    status.state == "failed" and self._managed[name].restart_on_exit
+                )
             remaining = deadline - time.monotonic()
-            if (
-                remaining <= 0
-                or status.ready
-                or (not status.running and status.state != "backing-off")
-            ):
+            if remaining <= 0 or status.ready or (not status.running and not retrying):
                 return status
             time.sleep(min(remaining, 0.1))
 
@@ -864,10 +872,7 @@ class ServiceSupervisor:
             service=name,
             data={"exit_code": returncode},
         )
-        should_restart = managed.service.restart_policy == "always" or (
-            managed.service.restart_policy == "on-failure" and returncode != 0
-        )
-        if not should_restart:
+        if not managed.restart_on_exit:
             return
         self.schedule_restart(
             name,

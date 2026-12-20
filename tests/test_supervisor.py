@@ -954,6 +954,46 @@ def test_monitor_survives_failed_restart_launch(
         supervisor.shutdown()
 
 
+@pytest.mark.parametrize(
+    ("policy", "exit_code", "state"),
+    [
+        ("always", 0, "stopped"),
+        ("on-failure", 7, "stopped"),
+        ("on-failure", 0, "failed"),
+        ("never", 7, "failed"),
+    ],
+)
+def test_wait_sees_restart_policy_before_monitor_reaps_exit(
+    service_paths, policy, exit_code, state, monkeypatch
+):
+    service = CondaService(
+        "worker",
+        "Worker",
+        "tests",
+        process=ProcessSpec((sys.executable, "-c", f"raise SystemExit({exit_code})")),
+        restart_policy=policy,
+    )
+    supervisor = ServiceSupervisor(
+        ServiceRegistry([service]), StateStore(service_paths), service_paths
+    )
+    try:
+        supervisor.start_services(["worker"])
+        require_process(supervisor, "worker").process.wait(timeout=5)
+        # The child exited between monitor passes. No retry is scheduled yet.
+        assert supervisor.status_many(["worker"])[0].state == "failed"
+
+        def monitor_and_stop(_delay):
+            supervisor.monitor_once()
+            assert supervisor.status_many(["worker"])[0].state == "backing-off"
+            supervisor.stop_services(["worker"])
+
+        monkeypatch.setattr(supervisor_module.time, "sleep", monitor_and_stop)
+        result = supervisor.wait_until_ready("worker", timeout_s=5)
+        assert result.state == state
+    finally:
+        supervisor.shutdown()
+
+
 def test_wait_does_not_run_another_services_probe(service_paths):
     registry = ServiceRegistry([_sleeping_service("ready"), _sleeping_service("new")])
     supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
