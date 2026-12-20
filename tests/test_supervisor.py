@@ -479,6 +479,9 @@ def test_stop_services_continues_after_one_stop_fails(
 
         assert supervisor.is_running(first.name) is True
         assert supervisor.is_running(second.name) is False
+        supervisor.monitor_once()
+        assert supervisor.is_ready(first.name)
+        supervisor.start_services([first.name])
         assert any(
             event["type"] == "service.stop_failed"
             for event in supervisor.state.read_events()
@@ -486,6 +489,28 @@ def test_stop_services_continues_after_one_stop_fails(
     finally:
         monkeypatch.setattr(ManagedProcess, "stop", original_stop)
         supervisor.stop_services()
+
+
+def test_failed_health_stop_resumes_monitoring(service_paths, monkeypatch):
+    registry = ServiceRegistry([_sleeping_service("worker")])
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        supervisor.start_services(["worker"])
+        managed = require_process(supervisor, "worker")
+
+        def fail_stop():
+            raise OSError("stop failed")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(managed, "stop", fail_stop)
+            with pytest.raises(OSError, match="stop failed"):
+                supervisor.record_health(
+                    "worker", managed, managed.started_monotonic + 10, False
+                )
+        supervisor.monitor_once()
+        assert supervisor.is_ready("worker")
+    finally:
+        supervisor.shutdown()
 
 
 def test_supervisor_reports_endpoint_readiness(
