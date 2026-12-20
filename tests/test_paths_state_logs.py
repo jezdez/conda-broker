@@ -380,6 +380,21 @@ def test_log_writer_appends_when_rotation_fails(
     assert path.read_bytes() == b"full output"
 
 
+def test_log_follow_yields_before_reading_the_rest_of_a_burst(
+    service_paths, monkeypatch
+):
+    def burst(self, stream):
+        yield "first"
+        pytest.fail("read ahead before yielding the first line")
+
+    monkeypatch.setattr(logs_module.LineReader, "lines", burst)
+    follower = LogManager(service_paths).follow("worker")
+    try:
+        assert next(follower) == "first"
+    finally:
+        follower.close()
+
+
 def test_log_follow_replaces_invalid_utf8(service_paths, monkeypatch):
     logs = LogManager(service_paths)
     path = logs.path_for("example")

@@ -188,9 +188,7 @@ class LogManager:
             else:
                 stream.seek(0, 2)
             while True:
-                if new := list(reader.lines(stream)):
-                    yield from new
-                    continue
+                yield from reader.lines(stream)
                 # Reopen once the file was rotated away or truncated.
                 try:
                     current = path.stat()
