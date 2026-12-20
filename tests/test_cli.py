@@ -106,9 +106,9 @@ def test_start_without_services_starts_broker_only(
     assert [service["name"] for service in payload["services"]] == ["package-cache"]
 
 
-@pytest.mark.parametrize(("ready", "code"), [(True, 0), (False, 1)])
+@pytest.mark.parametrize(("final", "code"), [(True, 0), (False, 1)])
 def test_start_wait_waits_for_each_service(
-    monkeypatch, service_paths, capsys, ready, code
+    monkeypatch, service_paths, capsys, final, code
 ) -> None:
     parser = generate_broker_parser()
     args = parser.parse_args(
@@ -116,6 +116,7 @@ def test_start_wait_waits_for_each_service(
             "start",
             "api",
             "worker",
+            "api",
             "--wait",
             "--json",
             "--runtime-dir",
@@ -145,18 +146,30 @@ def test_start_wait_waits_for_each_service(
 
     def wait(self: Broker, service: str, *, timeout_s: float) -> StatusSnapshot:
         waits.append((service, timeout_s))
+        # Each wait disagrees with the final status, which decides the result.
         return StatusSnapshot(
-            services=(status(service, "ready" if ready else "starting", ready),)
+            services=(status(service, "starting" if final else "ready", not final),)
         )
 
     monkeypatch.setattr(Broker, "start_services", start_services)
+
+    def snapshot(self):
+        return StatusSnapshot(
+            services=(
+                status("api", "ready" if final else "stopped", final),
+                status("worker", "ready", True),
+                status("other", "ready", True),
+            )
+        )
+
     monkeypatch.setattr(Broker, "wait", wait)
+    monkeypatch.setattr(Broker, "status", snapshot)
 
     assert execute_broker(args, parser=parser) == code
 
     payload = json.loads(capsys.readouterr().out)
     assert waits == [("api", 30.0), ("worker", 30.0)]
-    assert [service["ready"] for service in payload["services"]] == [ready, ready]
+    assert [service["ready"] for service in payload["services"]] == [final, True]
 
 
 def test_start_wait_needs_services(monkeypatch, service_paths, capsys) -> None:
