@@ -204,7 +204,13 @@ def test_break_stop_reaches_service(integration_provider, service_paths, monkeyp
     with broker.started(timeout_s=10):
         service.start()
         _wait_until(lambda: _service_has_logged(service_paths))
+        if os.name == "nt":
+            marker = service_paths.runtime_dir / "break-worker"
+            _wait_until(lambda: marker.exists() and marker.stat().st_size > 0)
+            worker = psutil.Process(int(marker.read_text()))
         service.stop()
+        if os.name == "nt":
+            assert not worker.is_running()
         _wait_until(
             lambda: "integration heartbeat stopped" in log.read_text(encoding="utf-8")
         )

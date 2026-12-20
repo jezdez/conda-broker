@@ -7,6 +7,8 @@ import signal
 import subprocess
 from typing import TYPE_CHECKING
 
+import psutil
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
@@ -55,7 +57,10 @@ class ProcessRuntime:
             creationflags=creationflags,
         )
 
-    def stop(self, process: subprocess.Popen[bytes], service: CondaService) -> None:
+    def stop(
+        self, process: subprocess.Popen[bytes], service: CondaService
+    ) -> list[psutil.Process] | None:
+        """Request a stop and return workers we must track after their parent exits."""
         spec = service.merged_process()
         if os.name != "nt":
             self.signal_group(process, spec.signal_number)
@@ -64,9 +69,11 @@ class ProcessRuntime:
             return
         if spec.signal_name == "BREAK":
             try:
+                # Once the parent exits, taskkill /T can no longer find its tree.
+                workers = psutil.Process(process.pid).children(recursive=True)
                 process.send_signal(spec.signal_number)
-                return
-            except (AttributeError, ValueError, OSError):
+                return workers
+            except (psutil.Error, AttributeError, ValueError, OSError):
                 pass
         if not self.taskkill(process.pid, force=False):
             # Console processes may require /F. Keep the parent around until
