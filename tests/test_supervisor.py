@@ -1173,6 +1173,37 @@ def test_context_owner_stops_its_service_after_a_crash(service_paths, restarted)
         supervisor.shutdown()
 
 
+def test_failed_batch_preserves_pending_restart(service_paths, tmp_path):
+    registry = ServiceRegistry(
+        [
+            _sleeping_service("worker"),
+            CondaService(
+                "broken",
+                "Missing executable",
+                "tests",
+                process=ProcessSpec((str(tmp_path / "absent"),)),
+            ),
+        ]
+    )
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        (original,) = supervisor.start_services(["worker"])
+        _crash(supervisor, "worker")
+
+        with pytest.raises(OSError):
+            supervisor.start_services(["worker", "broken"])
+
+        (status,) = supervisor.status_many(["worker"])
+        assert status.state == "backing-off"
+        assert status.restart_count == 1
+        supervisor.start_due_restarts(time.monotonic() + 60)
+        assert supervisor.is_running("worker")
+        supervisor.stop_services(["worker"], started_at=original.started_at)
+        assert not supervisor.is_running("worker")
+    finally:
+        supervisor.shutdown()
+
+
 def test_relaunch_by_another_client_keeps_the_first_owner(service_paths):
     service = _sleeping_service("shared")
     supervisor = ServiceSupervisor(
