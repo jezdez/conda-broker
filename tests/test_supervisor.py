@@ -414,6 +414,27 @@ def test_invalid_batch_keeps_service_ready(service_paths, operation):
         supervisor.shutdown()
 
 
+def test_shutdown_between_stop_and_restart_prevents_relaunch(service_paths):
+    class ShutdownDuringRestart(ServiceSupervisor):
+        def stop_services(self, names=None, **kwargs):
+            result = super().stop_services(names, **kwargs)
+            if names is not None:
+                self.shutdown()
+            return result
+
+    registry = ServiceRegistry([_sleeping_service("worker")])
+    supervisor = ShutdownDuringRestart(
+        registry, StateStore(service_paths), service_paths
+    )
+    try:
+        supervisor.start_services(["worker"])
+        with pytest.raises(RuntimeError, match="shutting down"):
+            supervisor.restart_services(["worker"])
+        assert supervisor.process("worker") is None
+    finally:
+        supervisor.shutdown()
+
+
 def test_restart_checks_runtime_before_stopping(service_paths):
     registry = ServiceRegistry(
         [
