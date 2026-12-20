@@ -74,6 +74,19 @@ def test_validate_service_spec_passes() -> None:
     }
 
 
+def test_validate_rejects_file_as_working_directory():
+    service = CondaService(
+        "worker",
+        "Worker",
+        "tests",
+        process=ProcessSpec((sys.executable,), cwd=sys.executable),
+    )
+    result = ConformanceSuite(ServiceRegistry([service])).validate("worker")
+
+    assert not result.ok
+    assert [check.name for check in result.checks if not check.ok] == ["process.cwd"]
+
+
 def test_run_service_start_stop_captures_logs() -> None:
     service = _sleeping_service("runner")
     registry = ServiceRegistry([service])

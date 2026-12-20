@@ -128,7 +128,7 @@ class ServiceValidation:
 
         if process.cwd is None:
             self.result.add("pass", "process.cwd", "service does not require a cwd")
-        elif Path(process.cwd).exists():
+        elif Path(process.cwd).is_dir():
             self.result.add(
                 "pass", "process.cwd", "configured cwd exists", cwd=process.cwd
             )
@@ -136,7 +136,7 @@ class ServiceValidation:
             self.result.add(
                 "fail",
                 "process.cwd",
-                "configured cwd does not exist",
+                "configured cwd must be an existing directory",
                 cwd=process.cwd,
             )
 
