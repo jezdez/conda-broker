@@ -248,6 +248,21 @@ def test_plugin_parser_does_not_import_broker_runtime() -> None:
     assert result.stdout.strip() == "[]"
 
 
+def test_plugin_target_prefix_does_not_select_another_broker(monkeypatch, tmp_path):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--prefix")
+    BrokerServiceCommands(("plugin.api",)).configure_parser(parser)
+    args = parser.parse_args(["--prefix", str(tmp_path), "services", "start", "--json"])
+
+    def start_services(self, services, *, timeout_s):
+        assert self.prefix is None
+        return StatusSnapshot()
+
+    monkeypatch.setattr(Broker, "start_services", start_services)
+    assert args.handler(args) == 0
+    assert args.prefix == str(tmp_path)
+
+
 def test_plugin_service_start_defaults_to_all_plugin_services(
     monkeypatch,
     capsys,
