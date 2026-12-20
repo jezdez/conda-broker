@@ -1229,6 +1229,37 @@ def test_failed_batch_preserves_pending_restart(service_paths, tmp_path):
         supervisor.shutdown()
 
 
+@pytest.mark.parametrize("replace", [False, True])
+def test_shared_temporary_dependency_outlives_only_its_consumers(
+    service_paths, replace
+):
+    registry = ServiceRegistry(
+        [
+            _sleeping_service("cache"),
+            _sleeping_service("left", dependencies=("cache",)),
+            _sleeping_service("right", dependencies=("cache",)),
+        ]
+    )
+    supervisor = ServiceSupervisor(registry, StateStore(service_paths), service_paths)
+    try:
+        _, _, left = supervisor.start_services_with_ownership(["left"])
+        _, _, right = supervisor.start_services_with_ownership(["right"])
+        assert set(left) == {"cache"}
+        assert not right
+        supervisor.stop_services(["left"])
+        supervisor.release_dependencies(left)
+        supervisor.monitor_once()
+        assert supervisor.is_running("cache")
+
+        if replace:
+            supervisor.restart_services(["cache"])
+        supervisor.stop_services(["right"])
+        supervisor.monitor_once()
+        assert supervisor.is_running("cache") is replace
+    finally:
+        supervisor.shutdown()
+
+
 def test_relaunch_by_another_client_keeps_the_first_owner(service_paths):
     service = _sleeping_service("shared")
     supervisor = ServiceSupervisor(

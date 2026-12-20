@@ -410,6 +410,7 @@ class ServiceSupervisor:
         self.runtime = runtime or ProcessRuntime(cwd=paths.runtime_dir)
         self._managed: dict[str, ManagedProcess] = {}
         self._pending: dict[str, PendingRestart] = {}
+        self._deferred_releases: dict[str, str] = {}
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._monitor: threading.Thread | None = None
@@ -581,10 +582,14 @@ class ServiceSupervisor:
                 managed = self._managed.get(name)
                 owner = managed or self._pending.get(name)
                 if owner is None or owner.origin != started_at:
+                    if self._deferred_releases.get(name) == started_at:
+                        del self._deferred_releases[name]
                     continue
                 consumers = (self._managed.keys() | self._pending.keys()) - {name}
                 if any(s.name == name for s in self.registry.startup_order(consumers)):
+                    self._deferred_releases[name] = started_at
                     continue
+                self._deferred_releases.pop(name, None)
                 if managed is not None:
                     managed.stop_reason = "user"
             self.stop_services([name], started_at=started_at)
@@ -821,6 +826,11 @@ class ServiceSupervisor:
                 managed.last_health_check = now
             healthy = managed.check_health()
             self.record_health(name, managed, now, healthy)
+
+        with self._lock:
+            deferred = self._deferred_releases.copy()
+        if deferred:
+            self.release_dependencies(deferred)
 
     def start_due_restarts(self, now: float) -> None:
         """Launch service restarts whose backoff period has elapsed."""
