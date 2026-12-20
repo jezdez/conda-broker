@@ -318,7 +318,6 @@ class ManagedProcess:
                     stderr=subprocess.DEVNULL,
                     cwd=self.health_cwd,
                     env=self.health_env,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             except (OSError, subprocess.TimeoutExpired):
                 return False

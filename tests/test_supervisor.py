@@ -131,46 +131,19 @@ def test_windows_taskkill_targets_process_tree(
     force: bool,
     expected: list[str],
 ) -> None:
-    commands: list[tuple[list[str], int]] = []
+    commands: list[list[str]] = []
 
     class Result:
         returncode = 0
 
     def run(command, **kwargs):
-        commands.append((command, kwargs["creationflags"]))
+        commands.append(command)
         return Result()
 
     monkeypatch.setattr(process_runtime.subprocess, "run", run)
-    monkeypatch.setattr(
-        process_runtime.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False
-    )
 
     assert ProcessRuntime.taskkill(42, force=force) is True
-    assert commands == [(expected, 0x08000000)]
-
-
-def test_windows_services_start_without_a_console_window(monkeypatch):
-    from types import SimpleNamespace
-
-    flags = []
-    monkeypatch.setattr(
-        process_runtime, "os", SimpleNamespace(name="nt", environ=os.environ)
-    )
-    monkeypatch.setattr(
-        process_runtime.subprocess,
-        "Popen",
-        lambda argv, **kwargs: flags.append(kwargs["creationflags"]),
-    )
-    monkeypatch.setattr(
-        process_runtime.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, raising=False
-    )
-    monkeypatch.setattr(
-        process_runtime.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False
-    )
-
-    ProcessRuntime().start(_sleeping_service("worker"))
-
-    assert flags == [0x200 | 0x08000000]
+    assert commands == [expected]
 
 
 def test_background_commands_cannot_read_callers_input(tmp_path):

@@ -251,11 +251,14 @@ class Broker:
             env.pop("CONDA_BROKER_SERVICE_TOKEN", None)
             creationflags = 0
             if os.name == "nt":
+                # A hidden console, not none: the console programs the broker
+                # starts share it, so Windows opens no window for them and
+                # CTRL_BREAK_EVENT can reach services.
                 creationflags = getattr(
                     subprocess,
                     "CREATE_NEW_PROCESS_GROUP",
                     0,
-                ) | getattr(subprocess, "DETACHED_PROCESS", 0)
+                ) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
             with self.paths.broker_log_file.open("a", encoding="utf-8") as log:
                 self.paths.secure(self.paths.broker_log_file)
                 process = subprocess.Popen(

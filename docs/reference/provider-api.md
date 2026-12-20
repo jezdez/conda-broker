@@ -144,10 +144,10 @@ runtime directory.
 `TTIN`, `TTOU`, `URG`, `USR1`, `USR2`, `VTALRM`, `WINCH`, `XCPU`, `XFSZ` or
 `BREAK`. The same names are valid on every OS, and platform-only names such
 as `PWR` or `RTMIN` are rejected. On POSIX, `BREAK` sends `SIGTERM`. On
-Windows, `BREAK` sends `CTRL_BREAK_EVENT`, which reaches the service only when
-it shares the supervisor's console, as under `cb dev`. The broker has no
-console, so Windows refuses the event there and the service is stopped with
-`taskkill`, as it is for every other name.
+Windows, `BREAK` sends `CTRL_BREAK_EVENT`. Services share the supervisor's
+console (the broker's hidden console, or the terminal's under `cb dev`), so
+the event reaches them. If Windows refuses the event, the service is stopped
+with `taskkill`, as it is for every other name.
 
 ## Registry
 
