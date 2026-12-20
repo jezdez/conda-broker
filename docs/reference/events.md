@@ -57,5 +57,5 @@ Broker.current().service("package-cache").emit_event(
 ```
 
 Health events are transition events, not one event per polling interval.
-Provider events are written locally when the broker is stopped; emitting an
-event never starts it.
+Provider events are written to the local event file whether or not the broker
+is running, and emitting an event never starts it.

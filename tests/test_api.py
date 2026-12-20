@@ -90,46 +90,23 @@ def test_emit_event_without_broker_writes_local_event(
     assert service_paths.events_file.exists()
 
 
-def test_emit_event_with_broker_returns_typed_event(
-    monkeypatch,
-    service_paths: ServicePaths,
-) -> None:
-    monkeypatch.setattr(IpcClient, "ping", lambda self: True)
-    monkeypatch.setattr(
-        IpcClient,
-        "call",
-        lambda *args, **kwargs: {
-            "event": {
-                "type": "plugin.event",
-                "service": "api",
-                "message": "online",
-                "data": {},
-                "timestamp": "2026-01-01T00:00:00+00:00",
-            }
-        },
-    )
+def test_provider_event_is_written_once_even_if_a_reply_would_be_lost(
+    monkeypatch, service_paths: ServicePaths
+):
+    from conda_broker.state import StateStore
 
-    event = Broker.current(service_paths).service("api").emit_event("plugin.event")
+    def append_then_lose_reply(self, method, params):
+        StateStore(service_paths).emit(params["type"], service=params["service"])
+        raise IpcError("IPC response is too large")
+
+    monkeypatch.setattr(IpcClient, "ping", lambda self: True)
+    monkeypatch.setattr(IpcClient, "call", append_then_lose_reply)
+    broker = Broker.current(service_paths)
+    event = broker.service("api").emit_event("plugin.event")
 
     assert isinstance(event, ServiceEvent)
     assert event.service == "api"
-
-
-def test_emit_event_falls_back_when_broker_stops_during_call(
-    monkeypatch,
-    service_paths: ServicePaths,
-) -> None:
-    monkeypatch.setattr(IpcClient, "ping", lambda self: True)
-
-    def broker_stopped(*args, **kwargs):
-        raise BrokerNotRunningError("broker stopped")
-
-    monkeypatch.setattr(IpcClient, "call", broker_stopped)
-
-    event = Broker.current(service_paths).emit_event("plugin.event")
-
-    assert isinstance(event, ServiceEvent)
-    assert service_paths.events_file.exists()
+    assert broker.events()["events"] == [event.to_dict()]
 
 
 def test_status_unknown_service_offline_raises(
