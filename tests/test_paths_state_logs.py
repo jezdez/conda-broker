@@ -169,6 +169,14 @@ def test_enabled_services_round_trip(service_paths: ServicePaths) -> None:
     assert state.enabled_services() == set()
 
 
+def test_disable_before_first_start_overrides_provider_default(service_paths):
+    state = StateStore(service_paths)
+    state.set_enabled(iter(["cache"]), False)
+
+    state.seed_enabled_defaults(["cache", "index"])
+    assert state.enabled_services() == {"index"}
+
+
 def test_provider_defaults_are_seeded_once_per_service(service_paths) -> None:
     state = StateStore(service_paths)
     # cb enable before the first broker start creates the enabled file.
