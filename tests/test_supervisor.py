@@ -192,6 +192,34 @@ finally:
     assert result.stdout.splitlines() == ["True", "['False']"]
 
 
+def test_windows_break_keeps_workers_when_parent_exits(monkeypatch):
+    from types import SimpleNamespace
+
+    worker = object()
+    events = []
+
+    def children(*, recursive):
+        assert recursive
+        events.append("children")
+        return [worker]
+
+    parent = SimpleNamespace(
+        pid=42, poll=lambda: None, send_signal=lambda sig: events.append("break")
+    )
+    service = CondaService(
+        "worker",
+        "Worker",
+        "tests",
+        process=ProcessSpec((sys.executable,), stop_signal="BREAK"),
+    )
+    monkeypatch.setattr(process_runtime, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(
+        psutil, "Process", lambda pid: SimpleNamespace(children=children)
+    )
+    assert ProcessRuntime().stop(parent, service) == [worker]
+    assert events == ["children", "break"]
+
+
 def test_windows_stop_retries_the_whole_tree_when_taskkill_fails(monkeypatch):
     from types import SimpleNamespace
 

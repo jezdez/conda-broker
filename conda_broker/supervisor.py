@@ -339,23 +339,32 @@ class ManagedProcess:
     def stop(self) -> int | None:
         grace_period_s = self.service.merged_process().grace_period_s
         deadline = time.monotonic() + grace_period_s
-        self.runtime.stop(self.process, self.service)
+        workers = self.runtime.stop(self.process, self.service)
         try:
-            self.process.wait(timeout=grace_period_s)
+            self.process.wait(timeout=max(0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             pass
+        if workers:
+            _, workers = psutil.wait_procs(
+                workers, timeout=max(0, deadline - time.monotonic())
+            )
         while self.runtime.is_active(self.process) and time.monotonic() < deadline:
             time.sleep(0.05)
         if self.runtime.is_active(self.process):
             self.runtime.kill(self.process)
+        for worker in workers or ():
+            with suppress(psutil.NoSuchProcess):
+                worker.kill()
         try:
             self.process.wait(timeout=2)
         except subprocess.TimeoutExpired:
             pass
         kill_deadline = time.monotonic() + 2
+        if workers:
+            _, workers = psutil.wait_procs(workers, timeout=2)
         while self.runtime.is_active(self.process) and time.monotonic() < kill_deadline:
             time.sleep(0.05)
-        if self.runtime.is_active(self.process):
+        if workers or self.runtime.is_active(self.process):
             raise RuntimeError(
                 f"Could not terminate process tree for {self.service.name!r}"
             )
