@@ -77,14 +77,18 @@ Register the provider module under:
 "my-provider" = "my_provider.broker"
 ```
 
-Plugins can make runtime decisions without starting the broker:
+A plugin can check this service without starting the broker. The default
+health check reports the service as ready while its process is running.
 
 ```python
 from conda_broker import Broker
 
-if endpoint := Broker.current().service("package-cache").endpoint(ready=True):
-    use_package_cache(endpoint.url)
+if Broker.current().service("package-cache").ready():
+    print("The package cache is running.")
 ```
+
+The [package cache tutorial](https://jezdez.github.io/conda-broker/tutorials/package-cache-service/)
+shows how to declare an HTTP endpoint, check its health and get its URL.
 
 ## Development
 
