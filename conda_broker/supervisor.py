@@ -9,13 +9,13 @@ import subprocess
 import threading
 import time
 import traceback
-import urllib.request
 import uuid
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import psutil
 
@@ -292,26 +292,25 @@ class ManagedProcess:
             if url is None:
                 return False
             try:
+                # A probe checks the first response without proxies or redirects.
+                target = urlsplit(url)
+                if target.scheme not in {"http", "https"} or not target.hostname:
+                    return False
+                connection = (
+                    HTTPSConnection if target.scheme == "https" else HTTPConnection
+                )
+                path = target.path or "/"
+                if target.query:
+                    path += "?" + target.query
+                headers = {}
                 if self.service_token and endpoint:
-                    # Send the credential only to the declared local socket.
-                    # Never use a proxy or follow a redirect with this header.
-                    connection = HTTPConnection(
-                        endpoint.host, endpoint.port, timeout=check.timeout_s
-                    )
-                    try:
-                        connection.request(
-                            "GET",
-                            endpoint.path or "/",
-                            headers={"Authorization": f"Bearer {self.service_token}"},
-                        )
-                        with connection.getresponse() as response:
-                            return 200 <= response.status < 400
-                    finally:
-                        connection.close()
-                # Local services: never route the probe through a proxy.
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-                with opener.open(url, timeout=check.timeout_s) as response:
-                    return 200 <= response.status < 400
+                    headers["Authorization"] = f"Bearer {self.service_token}"
+                with closing(
+                    connection(target.hostname, target.port, timeout=check.timeout_s)
+                ) as client:
+                    client.request("GET", path, headers=headers)
+                    with client.getresponse() as response:
+                        return 200 <= response.status < 400
             except (OSError, ValueError, HTTPException):
                 return False
         if check.type == "exec":
