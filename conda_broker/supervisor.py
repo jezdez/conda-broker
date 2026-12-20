@@ -524,6 +524,11 @@ class ServiceSupervisor:
         try:
             with self._lock:
                 existing = dict(self._managed)
+                pending = {
+                    service.name: self._pending[service.name]
+                    for service in launch_order
+                    if service.name in self._pending
+                }
                 try:
                     for service in launch_order:
                         self.ensure_started(service)
@@ -536,6 +541,7 @@ class ServiceSupervisor:
                     ]
                     for name in started:
                         self._managed[name].stop_reason = "start-rollback"
+                    self._pending.update(pending)
                     raise
         except BaseException:
             with suppress(Exception):
@@ -602,7 +608,8 @@ class ServiceSupervisor:
                     not in {owner.origin, getattr(owner, "started_at", None)}
                 ):
                     continue
-                self._pending.pop(name, None)
+                if managed is None or managed.stop_reason != "start-rollback":
+                    self._pending.pop(name, None)
                 if managed is None:
                     continue
                 managed.stop_reason = "user"
@@ -823,7 +830,7 @@ class ServiceSupervisor:
         for name, pending in due:
             try:
                 with self._lock:
-                    if self._pending.get(name) is not pending:
+                    if self._pending.get(name) is not pending or name in self._managed:
                         continue
                     self._pending.pop(name, None)
                     for service in self.launch_order([name]):
