@@ -692,56 +692,43 @@ def test_exec_health_check_inherits_service_environment_and_cwd(
 
 @pytest.mark.parametrize(
     ("status_code", "healthy"),
-    [(200, True), (399, True), (400, False), (500, False)],
+    [(200, True), (302, True), (399, True), (400, False), (500, False)],
 )
-def test_http_health_status_contract(
-    monkeypatch,
-    service_paths: ServicePaths,
-    status_code: int,
-    healthy: bool,
-) -> None:
-    class Response:
-        status = status_code
+def test_http_health_uses_first_response(service_paths, status_code, healthy):
+    from dataclasses import replace
+    from http.server import BaseHTTPRequestHandler, HTTPServer
 
-        def __enter__(self):
-            return self
+    requests = []
 
-        def __exit__(self, *exc_info: object) -> None:
-            return None
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            self.send_response(status_code if len(requests) == 1 else 404)
+            if status_code == 302:
+                self.send_header("Location", "/missing")
+            self.end_headers()
 
-    service = CondaService(
-        name="http-contract",
-        summary="HTTP health status contract",
-        source="tests",
-        restart_policy="never",
-        process=ProcessSpec(
-            argv=(sys.executable, "-c", "import time; time.sleep(30)"),
-            grace_period_s=1,
-        ),
-        health_check=HealthCheck(type="http", url="http://127.0.0.1/health"),
-    )
-    supervisor = ServiceSupervisor(
-        ServiceRegistry([service]),
-        StateStore(service_paths),
-        service_paths,
-    )
-
-    class Opener:
-        def open(self, *args, **kwargs):
-            return Response()
-
-    monkeypatch.setattr(
-        "conda_broker.supervisor.urllib.request.build_opener",
-        lambda *handlers: Opener(),
-    )
-
-    try:
-        supervisor.start_services([service.name])
-        managed = require_process(supervisor, service.name)
-
-        assert managed.check_health() is healthy
-    finally:
-        supervisor.stop_services([service.name])
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}/health?brief=1"
+        service = replace(
+            _sleeping_service("worker"),
+            health_check=HealthCheck(type="http", url=url),
+        )
+        supervisor = ServiceSupervisor(
+            ServiceRegistry([service]), StateStore(service_paths), service_paths
+        )
+        thread = threading.Thread(
+            target=server.serve_forever, args=(0.01,), daemon=True
+        )
+        thread.start()
+        try:
+            supervisor.start_services(["worker"])
+            assert require_process(supervisor, "worker").check_health() is healthy
+            assert requests == ["/health?brief=1"]
+        finally:
+            server.shutdown()
+            thread.join()
+            supervisor.shutdown()
 
 
 def test_supervisor_restarts_failed_process(
