@@ -51,6 +51,7 @@ class BrokerCLI:
         parser.add_argument(
             "--prefix",
             "-p",
+            dest="broker_prefix",
             type=Path,
             default=argparse.SUPPRESS,
             help="Select the broker and providers installed in this conda prefix.",
@@ -343,7 +344,7 @@ class BrokerCLI:
             from .. import Broker
             from ..paths import ServicePaths
 
-            prefix = getattr(args, "prefix", None)
+            prefix = getattr(args, "broker_prefix", None)
             if args.subcmd == "dev" and (
                 prefix is not None or args.runtime_dir or args.log_dir
             ):
