@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `cb --help` shows `--prefix PREFIX` again. 0.4.1 printed
+  `--prefix BROKER_PREFIX`.
+
 ## [0.4.1] - 2026-12-21
 
 ### Fixed

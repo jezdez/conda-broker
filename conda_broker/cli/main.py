@@ -54,6 +54,7 @@ class BrokerCLI:
             "--prefix",
             "-p",
             dest="broker_prefix",
+            metavar="PREFIX",
             type=Path,
             default=argparse.SUPPRESS,
             help="Select the broker and providers installed in this conda prefix.",
