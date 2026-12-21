@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
+### Fixed
+
+- `cb start --wait` with several services exits with status 1 unless
+  all of them are ready when it finishes. A service that became ready
+  and then exited while the command waited for the others used to count
+  as ready.
+- `cb wait` and `cb start --wait` keep waiting when a service exits and
+  its restart policy allows another attempt. They used to fail if the
+  exit came before the broker had scheduled the restart.
+- `cb logs --follow` prints each new line as soon as it is written. It
+  used to hold back a burst of output until it had read all of it.
+- `--json` output stays valid when a provider prints messages while
+  services are discovered without a running broker. Those messages now
+  go to stderr.
+- `cb dev validate` reports a working directory that is a file.
+- A service named `broker` writes its log to `_broker.log`. It used to
+  share `broker.log` with the broker itself.
+- `cb disable` before the first broker start keeps a service off, even
+  when its provider sets `start_policy="enabled"`.
+- A provider plugin's `services` commands use the one broker per user
+  even when the plugin has its own `--prefix` option for the
+  environment it manages. That option used to select a prefix broker as
+  well, so each environment got a broker of its own.
+- `Broker.current()` in a standalone Python program reads the broker
+  directory settings from `.condarc`. It used to read them only when
+  conda had already loaded its configuration.
+- `Broker.emit_event()` writes each event once. It used to write an
+  event twice when the broker recorded it but its reply got lost. Events
+  now go straight to the event file, so writing one never needs the
+  broker.
+- HTTP health checks count a redirect as healthy, as documented for any
+  status from 200 through 399, with or without a service token. A check
+  without a token used to follow the redirect and judge the page it led
+  to. Point the check at the final URL if that page is what matters.
+- A restart that was still stopping the old process when the broker shut
+  down no longer starts a replacement that keeps running after the
+  broker exits.
+- A start that fails partway and rolls back no longer cancels a restart
+  the broker had already scheduled for one of its services.
+- When stopping a service fails and its process is still running, the
+  broker keeps monitoring it. The service used to stay in `stopping`
+  for good.
+- A dependency the broker started only for other services stops after
+  the last of them stops. When two services shared it and their runs
+  overlapped, it used to keep running.
+- On Windows, stopping a service with `stop_signal="BREAK"` also stops
+  worker processes that outlive it. They get the rest of the grace
+  period and are then killed.
+
 ## [0.4.0] - 2026-12-20
 
 ### Changed
