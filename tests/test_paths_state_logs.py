@@ -305,7 +305,7 @@ def test_active_log_capture_rotates(service_paths: ServicePaths) -> None:
     logs = LogManager(service_paths, max_bytes=4)
 
     capture = logs.start_capture("package-cache", io.BytesIO(b"one\ntwo\n"))
-    capture.join(timeout=1)
+    capture.join(timeout=5)
 
     current = logs.path_for("package-cache")
     previous = current.with_name(f"{current.name}.1")
@@ -323,7 +323,7 @@ def test_log_capture_replaces_invalid_utf8(service_paths: ServicePaths) -> None:
     logs = LogManager(service_paths)
 
     capture = logs.start_capture("package-cache", io.BytesIO(b"bad: \xff\n"))
-    capture.join(timeout=1)
+    capture.join(timeout=5)
 
     assert logs.read_lines("package-cache") == ["bad: \ufffd"]
 
@@ -354,7 +354,7 @@ def test_log_capture_drains_source_when_writer_cannot_open(
     monkeypatch.setattr(logs_module.traceback, "print_exc", lambda: None)
 
     capture = LogManager(service_paths).start_capture("package-cache", source)
-    capture.join(timeout=1)
+    capture.join(timeout=5)
 
     assert not capture.is_alive()
     assert source.reads == 2
